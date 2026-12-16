@@ -399,17 +399,17 @@ function buildDragon(scale,bodyC,wingC,glowC){
 // ================= PLAYER =================
 const player={pos:new THREE.Vector3(0,48,150),yaw:Math.PI,pitch:0,hp:CFG.playerHp,fire:100,overheat:false,fireDelay:0,inv:0,alive:true,speed:CFG.baseSpeed,bank:0,flap:0};
 const COLOR_SCHEMES=[
-  {name:'Inferno',body:0xb32a12,wing:0x57150a,glow:0xff6a1f},
-  {name:'Azure',body:0x2456c9,wing:0x17307e,glow:0x66e0ff},
-  {name:'Emerald',body:0x1f9e4a,wing:0x0f5e2c,glow:0x7dffc4},
-  {name:'Teal',body:0x18a89e,wing:0x0d6660,glow:0x7dfff2},
-  {name:'Sunset',body:0xe07020,wing:0x8e3d10,glow:0xffd23c},
-  {name:'Crimson',body:0xc23327,wing:0x701c14,glow:0xff9a5e},
-  {name:'Violet',body:0x7a3cc9,wing:0x4a2180,glow:0xd08cff},
-  {name:'Rose',body:0xc92a7a,wing:0x7e1649,glow:0xff8ad0},
-  {name:'Obsidian',body:0x3a3f4a,wing:0x22252e,glow:0x9fd8ff},
-  {name:'Verdant',body:0x2fc94c,wing:0x17803a,glow:0x9dffb0},
-  {name:'Frost',body:0xe9edf0,wing:0xa8b6c2,glow:0x8fd0ff}
+  {name:'Inferno',body:0xb32a12,wing:0x57150a,glow:0xff6a1f,breath:[0xffcf4d,0xff7a26]},
+  {name:'Azure',body:0x2456c9,wing:0x17307e,glow:0x66e0ff,breath:[0x9fd8ff,0x6ab0ef]},
+  {name:'Emerald',body:0x1f9e4a,wing:0x0f5e2c,glow:0x7dffc4,breath:[0x9dffb0,0x6ae88a]},
+  {name:'Teal',body:0x18a89e,wing:0x0d6660,glow:0x7dfff2,breath:[0x7dfff2,0x5ad8d0]},
+  {name:'Sunset',body:0xe07020,wing:0x8e3d10,glow:0xffd23c,breath:[0xffd23c,0xff9a3c]},
+  {name:'Crimson',body:0xc23327,wing:0x701c14,glow:0xff9a5e,breath:[0xff9a5e,0xff6a3c]},
+  {name:'Violet',body:0x7a3cc9,wing:0x4a2180,glow:0xd08cff,breath:[0xd08cff,0xb06aef]},
+  {name:'Rose',body:0xc92a7a,wing:0x7e1649,glow:0xff8ad0,breath:[0xff8ad0,0xef6ab0]},
+  {name:'Obsidian',body:0x3a3f4a,wing:0x22252e,glow:0x9fd8ff,breath:[0x9fb4c9,0x7a8fa5]},
+  {name:'Verdant',body:0x2fc94c,wing:0x17803a,glow:0x9dffb0,breath:[0xe8f2e8,0xc9dcc9],smoke:true},
+  {name:'Frost',body:0xe9edf0,wing:0xa8b6c2,glow:0x8fd0ff,breath:[0xe8f4ff,0xc9e4f4],smoke:true}
 ];
 let colorIdx=0; // Inferno is the default dragon
 try{
@@ -905,13 +905,18 @@ function updateFire(dt){
     if(p.fire<=0){p.fire=0;p.overheat=true;msg('FLAME OVERHEATED!');}
     const mp=mouthWorld();
     const fwd=forwardVec(_v1);
+    const sch=COLOR_SCHEMES[colorIdx];
+    const br=sch.breath||[0xffcf4d,0xff7a26];
+    const smoke=!!sch.smoke;
+    const spd=smoke?26:46, spread=smoke?15:9;
     for(let i=0;i<5;i++){
       spawnP(mp.x,mp.y,mp.z,
-        fwd.x*46+(Math.random()-0.5)*9,
-        fwd.y*46+(Math.random()-0.5)*9+1.5,
-        fwd.z*46+(Math.random()-0.5)*9,
-        0.4+Math.random()*0.22,7+Math.random()*5,
-        Math.random()<0.5?0xffcf4d:0xff7a26,-3,10);
+        fwd.x*spd+(Math.random()-0.5)*spread,
+        fwd.y*spd+(Math.random()-0.5)*spread+(smoke?2.5:1.5),
+        fwd.z*spd+(Math.random()-0.5)*spread,
+        smoke?0.7+Math.random()*0.4:0.4+Math.random()*0.22,
+        smoke?11+Math.random()*7:7+Math.random()*5,
+        Math.random()<0.5?br[0]:br[1],smoke?-1:-3,smoke?14:10);
     }
     const cosLim=Math.cos(CFG.fireAngle);
     const dbg=window.__dbg=window.__dbg||{frames:0,checks:0,hits:0,dists:[],angs:[]};
@@ -1272,7 +1277,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-7',
+  version:'dragonrider-8',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1289,6 +1294,7 @@ window.__game={
   fire:on=>{firing=!!on;},
   ball:()=>throwFireball(),
   jaw:()=>+playerDragon.jawPivot.rotation.x.toFixed(2),
+  breath:()=>{const s=COLOR_SCHEMES[colorIdx];return{name:s.name,smoke:!!s.smoke,breath:s.breath};},
   burst:()=>infernoBurst(),
   sceneCount:()=>scene.children.length,
   boost:on=>{boostOverride=!!on;},
