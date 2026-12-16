@@ -411,14 +411,14 @@ const COLOR_SCHEMES=[
   {name:'Verdant',body:0x2fc94c,wing:0x17803a,glow:0x9dffb0,breath:[0xe8f2e8,0xc9dcc9],smoke:true},
   {name:'Frost',body:0xe9edf0,wing:0xa8b6c2,glow:0x8fd0ff,breath:[0xe8f4ff,0xc9e4f4],smoke:true}
 ];
-let colorIdx=0; // Inferno is the default dragon
+let colorIdx=9; // Verdant — the green tree dragon — is the default
 try{
-  if(localStorage.getItem('dr-color-ver')==='2'){
+  if(localStorage.getItem('dr-color-ver')==='3'){
     const s=parseInt(localStorage.getItem('dr-color'));
     if(s>=0&&s<COLOR_SCHEMES.length)colorIdx=s;
   }else{
-    localStorage.setItem('dr-color-ver','2');
-    localStorage.setItem('dr-color','0');
+    localStorage.setItem('dr-color-ver','3');
+    localStorage.setItem('dr-color','9');
   }
 }catch(e){}
 let playerDragon=null;
@@ -1396,7 +1396,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-10',
+  version:'dragonrider-11',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
