@@ -591,6 +591,114 @@ function updateParticles(dt){
   pGeo.attributes.aAlpha.needsUpdate=true;
 }
 
+// ================= DRAGON ALLIES =================
+const allies=[];
+function spawnAlly(i){
+  const schemes=[{name:'Azure',body:0x2456c9,wing:0x17307e,glow:0x66e0ff},{name:'Emerald',body:0x1f9e4a,wing:0x0f5e2c,glow:0x7dffc4}];
+  const c=schemes[i%2];
+  const d=buildDragon(1.0,c.body,c.wing,c.glow);
+  const side=i===0?-1:1;
+  const x=player.pos.x+side*14,y=player.pos.y+3,z=player.pos.z-6;
+  d.group.position.set(x,y,z);
+  scene.add(d.group);
+  const a={side,c,dragon:d,pos:d.group.position,yaw:player.yaw,pitch:0,speed:34,
+    hp:120,maxHp:120,fireT:1+Math.random()*1.5,flap:Math.random()*6,hitFlash:0,alive:true,
+    orbit:i===0?-1:1,retargetT:0,target:null};
+  allies.push(a);
+  return a;
+}
+function killAlly(a){
+  a.alive=false;
+  burst(a.pos.x,a.pos.y,a.pos.z,50,0xffb04d,22);
+  burst(a.pos.x,a.pos.y,a.pos.z,24,0x777777,12);
+  sfx('boom');
+  msg('YOUR ALLY HAS FALLEN');
+  scene.remove(a.dragon.group);
+  const idx=allies.indexOf(a);
+  if(idx>=0)allies.splice(idx,1);
+}
+function allyFire(a){
+  if(!a.target||a.target.hp<=0)return;
+  const mp=a.dragon.group.localToWorld(new THREE.Vector3(0,0.78,4.6));
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.7,9,9),new THREE.MeshBasicMaterial({color:a.c.glow}));
+  m.position.copy(mp);
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  glow.scale.setScalar(4.5);m.add(glow);scene.add(m);
+  const dir=new THREE.Vector3().subVectors(a.target.pos,mp).normalize();
+  bolts.push({mesh:m,vel:dir.multiplyScalar(60),dmg:25,life:4,friendly:true,from:'ally'});
+  sfx('shoot');
+}
+function updateAllies(dt,t){
+  for(let i=allies.length-1;i>=0;i--){
+    const a=allies[i];
+    // retarget: nearest enemy
+    a.retargetT-=dt;
+    if(a.retargetT<=0||!a.target||a.target.hp<=0||enemies.indexOf(a.target)<0){
+      a.retargetT=1.2;let bd=1e9;a.target=null;
+      for(const e of enemies){const d2=a.pos.distanceToSquared(e.pos);if(d2<bd){bd=d2;a.target=e;}}
+    }
+    // desired direction
+    let dx,dy,dz;
+    if(a.target&&a.target.hp>0){
+      dx=a.target.pos.x-a.pos.x;dy=a.target.pos.y-a.pos.y;dz=a.target.pos.z-a.pos.z;
+    }else{
+      // formation: stay near player
+      dx=player.pos.x+a.side*14-a.pos.x;dy=player.pos.y+3-a.pos.y;dz=player.pos.z-6-a.pos.z;
+    }
+    const len=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if(len>0.001){dx/=len;dy/=len;dz/=len;}
+    // desired yaw/pitch from direction
+    const wantYaw=Math.atan2(dx,dz);
+    const wantPitch=Math.asin(Math.max(-1,Math.min(1,dy)));
+    // turn toward desired (gentle, no overshoot)
+    let dyaw=wantYaw-a.yaw;
+    while(dyaw>Math.PI)dyaw-=2*Math.PI;
+    while(dyaw<-Math.PI)dyaw+=2*Math.PI;
+    const turn=1.8*dt;
+    a.yaw+=Math.max(-turn,Math.min(turn,dyaw));
+    a.pitch+=Math.max(-turn,Math.min(turn,wantPitch-a.pitch))*0.85;
+    // move forward
+    const fwdX=Math.sin(a.yaw)*Math.cos(a.pitch);
+    const fwdY=Math.sin(a.pitch);
+    const fwdZ=Math.cos(a.yaw)*Math.cos(a.pitch);
+    a.pos.x+=fwdX*a.speed*dt;
+    a.pos.y+=fwdY*a.speed*dt;
+    a.pos.z+=fwdZ*a.speed*dt;
+    // terrain + bounds
+    const gh=terrainH(a.pos.x,a.pos.z);
+    if(a.pos.y<gh+3)a.pos.y=gh+3;
+    if(a.pos.y>165)a.pos.y=165;
+    const rr=Math.hypot(a.pos.x,a.pos.z);
+    if(rr>WORLD+70){a.pos.x*=(WORLD+70)/rr;a.pos.z*=(WORLD+70)/rr;}
+    // fire at enemy
+    a.fireT-=dt;
+    if(a.fireT<=0&&a.target&&a.target.hp>0){
+      const td=a.pos.distanceTo(a.target.pos);
+      if(td<130){allyFire(a);a.fireT=1.0+Math.random()*0.8;}
+    }
+    // animation
+    a.flap+=dt*6;
+    const fl=Math.sin(a.flap)*0.78+0.12;
+    a.dragon.wings[0].rotation.z=-fl;
+    a.dragon.wings[1].rotation.z=fl;
+    for(let j=0;j<a.dragon.tail.length;j++)a.dragon.tail[j].rotation.y=Math.sin(t*4.5-j*0.7)*0.14;
+    a.dragon.group.rotation.order='YXZ';
+    a.dragon.group.rotation.set(-a.pitch,a.yaw,0);
+    const mg=a.dragon.mouthGlow;
+    const firing=a.fireT>0.8;
+    mg.material.opacity+=((firing?0.8:0)-mg.material.opacity)*Math.min(1,10*dt);
+    if(a.hitFlash>0){
+      a.hitFlash-=dt;
+      const on=a.hitFlash>0;
+      for(const m of a.dragon.mats)m.emissive.setHex(on?0x663311:0x000000);
+    }
+  }
+}
+function clearAllies(){
+  for(const a of allies)scene.remove(a.dragon.group);
+  allies.length=0;
+}
+
 // ================= ENEMIES =================
 const enemies=[];
 const bolts=[];
@@ -645,7 +753,15 @@ function updateBolts(dt){
     const a=_v1.copy(b.mesh.position);
     b.mesh.position.addScaledVector(b.vel,dt);
     const c=b.mesh.position;
-    if(player.alive&&player.inv<=0&&pointSegDist(player.pos,a,c)<3.4){
+    if(b.friendly){
+      let hitE=false;
+      for(const e of enemies){
+        if(pointSegDist(e.pos,a,c)<8+e.size*2.5){
+          e.hp-=b.dmg;e.hitFlash=0.15;burst(c.x,c.y,c.z,12,0xffb040,12);hitE=true;break;
+        }
+      }
+      if(hitE){removeBolt(i);continue;}
+    }else if(player.alive&&player.inv<=0&&pointSegDist(player.pos,a,c)<3.4){
       damagePlayer(b.dmg);
       burst(c.x,c.y,c.z,10,0xff9940,10);
       removeBolt(i);continue;
@@ -1198,6 +1314,7 @@ function startGame(){
   hudEl.style.display='block';
   state='playing';
   startWave(1);
+  spawnAlly(0);spawnAlly(1);
   try{canvas.requestPointerLock();}catch(err){}
 }
 function showDeath(){
@@ -1223,6 +1340,7 @@ function resetGame(){
   hudEl.style.display='block';
   state='playing';
   startWave(1);
+  spawnAlly(0);spawnAlly(1);
   try{canvas.requestPointerLock();}catch(err){}
 }
 $('startBtn').addEventListener('click',startGame);
@@ -1254,6 +1372,7 @@ function animate(){
     camera.lookAt(playerDragon.group.position);
   }else if(state==='playing'||state==='over'){
     updatePlayer(dt);
+    updateAllies(dt,gameT);
     updateEnemies(dt,gameT);
     updateBolts(dt);
     updatePballs(dt);
@@ -1277,7 +1396,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-9',
+  version:'dragonrider-10',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1295,6 +1414,9 @@ window.__game={
   ball:()=>throwFireball(),
   jaw:()=>+playerDragon.jawPivot.rotation.x.toFixed(2),
   breath:()=>{const s=COLOR_SCHEMES[colorIdx];return{name:s.name,smoke:!!s.smoke,breath:s.breath};},
+  allyCount:()=>allies.length,
+  allyInfo:()=>allies.map(a=>({hp:+a.hp.toFixed(0),x:+a.pos.x.toFixed(0),y:+a.pos.y.toFixed(0),z:+a.pos.z.toFixed(0),yaw:+a.yaw.toFixed(2),pitch:+a.pitch.toFixed(2),target:a.target?a.target.kind:null,tgtDist:a.target?+a.pos.distanceTo(a.target.pos).toFixed(0):null})),
+  allyFire:()=>{if(allies[0])allyFire(allies[0]);},
   burst:()=>infernoBurst(),
   sceneCount:()=>scene.children.length,
   boost:on=>{boostOverride=!!on;},
