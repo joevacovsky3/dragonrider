@@ -667,13 +667,13 @@ function updatePballs(dt){
     for(const e of enemies){
       const dx=e.pos.x-c.x,dy=e.pos.y-c.y,dz=e.pos.z-c.z;
       const d2=dx*dx+dy*dy+dz*dz;
-      if(d2<bd&&d2<3600){
+      if(d2<bd&&d2<22500){
         const d=Math.sqrt(d2);
         if((dx*b.vel.x+dy*b.vel.y+dz*b.vel.z)/(d*85)>0){bd=d2;bx=dx;by=dy;bz=dz;}
       }
     }
     if(bd<1e8){
-      const d=Math.sqrt(bd),k=Math.min(1,6*dt);
+      const d=Math.sqrt(bd),k=Math.min(1,10*dt);
       b.vel.x+=(bx/d*85-b.vel.x)*k;
       b.vel.y+=(by/d*85-b.vel.y)*k;
       b.vel.z+=(bz/d*85-b.vel.z)*k;
@@ -681,7 +681,7 @@ function updatePballs(dt){
     let hit=false;
     for(const e of enemies){
       const dd=pointSegDist(e.pos,a,c);
-      if(dd<6.5+e.size*2){
+      if(dd<8+e.size*2.5){
         e.hp-=40;e.hitFlash=0.15;
         burst(c.x,c.y,c.z,12,0xffb040,12);
         hit=true;
@@ -926,6 +926,31 @@ function updatePlayer(dt){
   if(keys.KeyD||keys.ArrowRight)yl-=1;
   p.pitch=THREE.MathUtils.clamp(p.pitch+pt*1.5*dt,-1.15,1.15);
   p.yaw+=yl*1.7*dt;
+  // aim assist: sticky pull toward the best enemy near the crosshair.
+  // Only when NOT manually steering — mouse flicks and key turns override it.
+  if(!(pt!==0||yl!==0||performance.now()-lastMouseT<250)){
+    const cy0=Math.cos(p.pitch);
+    const fx0=Math.sin(p.yaw)*cy0,fy0=Math.sin(p.pitch),fz0=Math.cos(p.yaw)*cy0;
+    let bestDot=0.883,bd2=0,bdx=0,bdy=0,bdz=0,bd=0; // ~28 deg cone, 250u range
+    for(const e of enemies){
+      if(e.hp<=0)continue;
+      const dx=e.pos.x-p.pos.x,dy=e.pos.y-p.pos.y,dz=e.pos.z-p.pos.z;
+      const d2=dx*dx+dy*dy+dz*dz;
+      if(d2<1||d2>62500)continue;
+      const d=Math.sqrt(d2);
+      const dot=(dx*fx0+dy*fy0+dz*fz0)/d;
+      if(dot>bestDot){bestDot=dot;bd2=d2;bdx=dx;bdy=dy;bdz=dz;bd=d;}
+    }
+    if(bd2>0){
+      const k=Math.min(1,2.8*dt);
+      let dyaw=Math.atan2(bdx,bdz)-p.yaw;
+      while(dyaw>Math.PI)dyaw-=2*Math.PI;
+      while(dyaw<-Math.PI)dyaw+=2*Math.PI;
+      p.yaw+=dyaw*k;
+      const wp=Math.asin(THREE.MathUtils.clamp(bdy/bd,-1,1));
+      p.pitch=THREE.MathUtils.clamp(p.pitch+(wp-p.pitch)*k,-1.15,1.15);
+    }
+  }
   const boosting=(keys.ShiftLeft||keys.ShiftRight||boostOverride);
   const target=boosting?CFG.boostSpeed:CFG.baseSpeed;
   p.speed+=(target-p.speed)*Math.min(1,2.5*dt);
@@ -1054,8 +1079,10 @@ canvas.addEventListener('mousedown',e=>{
 });
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mouseup',e=>{if(e.button===0)firing=false;});
+let lastMouseT=-9999;
 addEventListener('mousemove',e=>{
   if(document.pointerLockElement===canvas&&state==='playing'){
+    lastMouseT=performance.now();
     player.yaw-=e.movementX*0.0021;
     player.pitch=THREE.MathUtils.clamp(player.pitch-e.movementY*0.0021,-1.15,1.15);
   }
