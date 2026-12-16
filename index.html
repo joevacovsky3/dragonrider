@@ -35,6 +35,10 @@ h1{font-size:58px;letter-spacing:12px;background:linear-gradient(180deg,#ffe9a8,
 .controls{display:grid;grid-template-columns:auto auto;gap:5px 20px;color:#cfe0f2;font-size:13px;margin-bottom:32px}
 .controls b{color:#ffd76a;font-weight:600;text-align:right}
 .stats{color:#cfe0f2;font-size:16px;letter-spacing:2px;margin-bottom:28px;text-align:center;line-height:1.8}
+.colors{display:flex;gap:10px;justify-content:center;margin-bottom:24px}
+.swatch{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid rgba(255,255,255,.35);pointer-events:auto;transition:transform .15s}
+.swatch:hover{transform:scale(1.2)}
+.swatch.sel{border-color:#fff;box-shadow:0 0 10px rgba(255,255,255,.8)}
 button{pointer-events:auto;cursor:pointer;font:inherit;font-size:18px;letter-spacing:4px;padding:13px 46px;color:#221404;background:linear-gradient(180deg,#ffd76a,#ff9a3c);border:none;border-radius:6px;font-weight:700}
 button:hover{filter:brightness(1.12)}
 #pause{color:#fff;font-size:26px;letter-spacing:6px;cursor:pointer}
@@ -68,9 +72,11 @@ button:hover{filter:brightness(1.12)}
       <b>SHIFT</b><span>speed boost</span>
       <b>HOLD LMB or F</b><span>fire breath (watch the heat)</span>
       <b>RMB or Q</b><span>fireball (heavy single hit)</span>
+      <b>T</b><span>change dragon color</span>
       <b>GLOWING ROOSTS</b><span>fly low over them to heal</span>
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
     </div>
+    <div class="colors" id="colorRow"></div>
     <button id="startBtn">TAKE FLIGHT</button>
   </div>
   <div id="pause">PAUSED &mdash; CLICK TO RESUME</div>
@@ -372,13 +378,27 @@ function buildDragon(scale,bodyC,wingC,glowC){
 
 // ================= PLAYER =================
 const player={pos:new THREE.Vector3(0,48,150),yaw:Math.PI,pitch:0,hp:CFG.playerHp,fire:100,overheat:false,fireDelay:0,inv:0,alive:true,speed:CFG.baseSpeed,bank:0,flap:0};
-let playerDragon=buildDragon(1.3,0x2456c9,0x17307e,0x66e0ff);
-scene.add(playerDragon.group);
-// rider (sells the "ride" fantasy)
-{
+const COLOR_SCHEMES=[
+  {name:'Azure',body:0x2456c9,wing:0x17307e,glow:0x66e0ff},
+  {name:'Emerald',body:0x1f9e4a,wing:0x0f5e2c,glow:0x7dffc4},
+  {name:'Teal',body:0x18a89e,wing:0x0d6660,glow:0x7dfff2},
+  {name:'Sunset',body:0xe07020,wing:0x8e3d10,glow:0xffd23c},
+  {name:'Crimson',body:0xc23327,wing:0x701c14,glow:0xff9a5e},
+  {name:'Violet',body:0x7a3cc9,wing:0x4a2180,glow:0xd08cff},
+  {name:'Rose',body:0xc92a7a,wing:0x7e1649,glow:0xff8ad0},
+  {name:'Obsidian',body:0x3a3f4a,wing:0x22252e,glow:0x9fd8ff}
+];
+let colorIdx=0;
+try{const s=parseInt(localStorage.getItem('dr-color'));if(s>=0&&s<COLOR_SCHEMES.length)colorIdx=s;}catch(e){}
+let playerDragon=null;
+function buildPlayerDragon(){
+  const c=COLOR_SCHEMES[colorIdx];
+  playerDragon=buildDragon(1.3,c.body,c.wing,c.glow);
+  scene.add(playerDragon.group);
+  // rider (sells the "ride" fantasy)
   const rm=new THREE.MeshLambertMaterial({color:0x8a5a33,flatShading:true});
   const skin=new THREE.MeshLambertMaterial({color:0xe8b48c,flatShading:true});
-  const leather=new THREE.MeshLambertMaterial({color:0x4a3320,flatShading:true});
+  const leather=new THREE.MeshLambertMaterial({color:0x6b4a2a,flatShading:true});
   const torso=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.6,0.3),rm);
   const headR=new THREE.Mesh(new THREE.SphereGeometry(0.2,7,6),skin);
   headR.position.y=0.5;
@@ -400,16 +420,50 @@ scene.add(playerDragon.group);
   for(const s of [-1,1]){
     const shoulder=V(0.24*s,1.5,0.42);
     const hand=V(0.2*s,1.08,0.62);
-    playerDragon.group.add(limb(shoulder,hand,0.05,rm));
-    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.06,6,5),skin);
+    playerDragon.group.add(limb(shoulder,hand,0.06,rm));
+    const hd=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,5),skin);
     hd.position.copy(hand);playerDragon.group.add(hd);
-    const bit=V(0.27*s,0.55,3.25); // jaw side of the dragon's head
-    playerDragon.group.add(limb(hand,bit,0.024,leather));
+    // reins: hand -> sagging midpoint along the neck -> bit at the jaw
+    const mid=V(0.24*s,0.62,1.9);
+    const bit=V(0.26*s,0.42,3.1);
+    playerDragon.group.add(limb(hand,mid,0.045,leather));
+    playerDragon.group.add(limb(mid,bit,0.045,leather));
+    // cheek strap: noseband side down to the bit (completes the bridle)
+    playerDragon.group.add(limb(V(0.3*s,0.72,3.5),bit,0.03,leather));
   }
   // noseband around the snout
   const band=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.035,6,14),leather);
   band.position.set(0,0.75,3.55);
   playerDragon.group.add(band);
+}
+function syncSwatches(){
+  const row=document.getElementById('colorRow');
+  if(row)[...row.children].forEach((el,i)=>el.classList.toggle('sel',i===colorIdx));
+}
+function setColor(i){
+  colorIdx=((i%COLOR_SCHEMES.length)+COLOR_SCHEMES.length)%COLOR_SCHEMES.length;
+  try{localStorage.setItem('dr-color',String(colorIdx));}catch(e){}
+  playerDragon.group.traverse(o=>{
+    if(o.geometry)o.geometry.dispose();
+    if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());
+  });
+  buildPlayerDragon();
+  syncSwatches();
+  msg('DRAGON: '+COLOR_SCHEMES[colorIdx].name.toUpperCase());
+}
+buildPlayerDragon();
+// menu color swatches
+{
+  const row=document.getElementById('colorRow');
+  COLOR_SCHEMES.forEach((c,i)=>{
+    const d=document.createElement('div');
+    d.className='swatch';
+    d.title=c.name;
+    d.style.background='#'+c.body.toString(16).padStart(6,'0');
+    d.addEventListener('click',()=>setColor(i));
+    row.appendChild(d);
+  });
+  syncSwatches();
 }
 function forwardVec(out){
   const p=player,y=Math.cos(p.pitch);
@@ -967,6 +1021,7 @@ addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(e.code==='Space')e.preventDefault();
   if(e.code==='KeyQ')throwFireball();
+  if(e.code==='KeyT')setColor(colorIdx+1);
   if(state==='menu'&&(e.code==='Enter'||e.code==='Space'))startGame();
   if(state==='over'&&e.code==='KeyR')resetGame();
 });
@@ -1087,7 +1142,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-2',
+  version:'dragonrider-3',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
