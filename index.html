@@ -60,6 +60,7 @@ button:hover{filter:brightness(1.12)}
   <div id="loaderText">LOADING...</div>
 </div>
 <script>
+window.__loaderStart=Date.now();
 setTimeout(function(){
   var L=document.getElementById('loader');
   if(L&&!L.classList.contains('done')){var t=document.getElementById('loaderText');if(t)t.textContent='STILL LOADING — CHECK YOUR CONNECTION';}
@@ -1123,7 +1124,11 @@ function animate(){
   const dt=Math.min(clock.getDelta(),0.05);
   gameT+=dt;
   frameCount++;
-  if(frameCount===1){const L=document.getElementById('loader');if(L){L.classList.add('done');setTimeout(()=>L.remove(),900);}}
+  if(!window.__loaderHidden&&Date.now()-(window.__loaderStart||0)>=3000){
+    window.__loaderHidden=true;
+    const L=document.getElementById('loader');
+    if(L){L.classList.add('done');setTimeout(()=>L.remove(),900);}
+  }
   if(state==='menu'){
     player.flap+=dt*2.2;
     const fl=Math.sin(player.flap)*0.5+0.1;
