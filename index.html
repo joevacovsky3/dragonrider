@@ -460,6 +460,7 @@ function syncSwatches(){
 function setColor(i){
   colorIdx=((i%COLOR_SCHEMES.length)+COLOR_SCHEMES.length)%COLOR_SCHEMES.length;
   try{localStorage.setItem('dr-color',String(colorIdx));}catch(e){}
+  scene.remove(playerDragon.group);
   playerDragon.group.traverse(o=>{
     if(o.geometry)o.geometry.dispose();
     if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());
@@ -1176,6 +1177,7 @@ window.__game={
   aimAt:i=>{const e=enemies[i];if(!e)return false;const dx=e.pos.x-player.pos.x,dy=e.pos.y-player.pos.y,dz=e.pos.z-player.pos.z;const d3=Math.hypot(dx,dy,dz)||1;player.yaw=Math.atan2(dx,dz);player.pitch=Math.asin(THREE.MathUtils.clamp(dy/d3,-1,1));return true;},
   fire:on=>{firing=!!on;},
   ball:()=>throwFireball(),
+  sceneCount:()=>scene.children.length,
   boost:on=>{boostOverride=!!on;},
   terrainH:(x,z)=>terrainH(x,z),
   pcount:()=>{let n=0;for(const p of parts)if(p)n++;return n;},
