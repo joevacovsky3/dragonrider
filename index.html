@@ -292,16 +292,16 @@ function buildDragon(scale,bodyC,wingC,glowC){
     const sh=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),bodyM);
     sh.position.set(0.5*s,0.4,0.6);g.add(sh);
   }
-  // neck segments rising to the head
-  for(let i=0;i<3;i++){
-    const r=0.4-i*0.08;
+  // long neck: 5 rising, tapering segments (the tree-dragon silhouette)
+  for(let i=0;i<5;i++){
+    const r=0.42-i*0.055;
     const nk=new THREE.Mesh(new THREE.SphereGeometry(1,9,7),bodyM);
-    nk.scale.set(r,r*0.92,r*1.2);
-    nk.position.set(0,0.16+i*0.15,1.45+i*0.33);
+    nk.scale.set(r,r*0.92,r*1.25);
+    nk.position.set(0,0.18+i*0.155,1.5+i*0.35);
     g.add(nk);
   }
   // head
-  const head=new THREE.Group();head.position.set(0,0.55,2.3);
+  const head=new THREE.Group();head.position.set(0,0.78,3.0);
   const skull=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.58,1.05),bodyM);skull.position.set(0,0.3,0.5);head.add(skull);
   for(const s of [-1,1]){
     const br=new THREE.Mesh(new THREE.BoxGeometry(0.26,0.12,0.42),bodyM);
@@ -321,9 +321,9 @@ function buildDragon(scale,bodyC,wingC,glowC){
   for(const s of [-1,1]){
     const no=new THREE.Mesh(new THREE.SphereGeometry(0.055,5,4),hornM);
     no.position.set(0.15*s,0.3,1.55);head.add(no);
-    for(const tz of [1.25,1.55]){
-      const th=new THREE.Mesh(new THREE.ConeGeometry(0.045,0.16,4),toothM);
-      th.rotation.x=Math.PI;th.position.set(0.17*s,0.06,tz);head.add(th);
+    for(const tz of [1.2,1.5,1.8]){
+      const th=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.3,4),toothM);
+      th.rotation.x=Math.PI;th.position.set(0.17*s,0.02,tz);head.add(th);
     }
     const hn=new THREE.Mesh(new THREE.ConeGeometry(0.09,0.75,5),hornM);
     hn.position.set(0.24*s,0.68,0.2);hn.rotation.x=-0.55;hn.rotation.z=-0.25*s;head.add(hn);
@@ -456,16 +456,16 @@ function buildPlayerDragon(){
     const hd=new THREE.Mesh(new THREE.SphereGeometry(0.07,6,5),skin);
     hd.position.copy(hand);playerDragon.group.add(hd);
     // reins: hand -> sagging midpoint along the neck -> bit at the jaw
-    const mid=V(0.24*s,0.62,1.9);
-    const bit=V(0.26*s,0.42,3.1);
+    const mid=V(0.24*s,0.70,2.2);
+    const bit=V(0.26*s,0.65,3.8);
     playerDragon.group.add(limb(hand,mid,0.045,leather));
     playerDragon.group.add(limb(mid,bit,0.045,leather));
     // cheek strap: noseband side down to the bit (completes the bridle)
-    playerDragon.group.add(limb(V(0.3*s,0.72,3.5),bit,0.03,leather));
+    playerDragon.group.add(limb(V(0.3*s,0.95,4.2),bit,0.03,leather));
   }
   // noseband around the snout
   const band=new THREE.Mesh(new THREE.TorusGeometry(0.3,0.035,6,14),leather);
-  band.position.set(0,0.75,3.55);
+  band.position.set(0,1.0,4.35);
   playerDragon.group.add(band);
   // tongue — the battle-dragon signature, sticking out of the mouth
   const tongueM=new THREE.MeshLambertMaterial({color:0xe86a6a,flatShading:true});
@@ -513,7 +513,7 @@ const _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),_v
 const UP=new THREE.Vector3(0,1,0);
 function mouthWorld(){
   playerDragon.group.updateMatrixWorld(true);
-  return playerDragon.group.localToWorld(new THREE.Vector3(0,0.55,3.9));
+  return playerDragon.group.localToWorld(new THREE.Vector3(0,0.78,4.6));
 }
 // camera state
 const camPos=new THREE.Vector3(0,55,175);
@@ -1277,7 +1277,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-8',
+  version:'dragonrider-9',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
