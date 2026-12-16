@@ -49,7 +49,7 @@ button:hover{filter:brightness(1.12)}
   <div id="arrow">&#9650;<span id="arrowDist"></span></div>
   <div id="hud" style="display:none">
     <div id="topleft">
-      <div class="bar"><div id="hpFill"></div><span id="hpText">150</span></div>
+      <div class="bar"><div id="hpFill"></div><span id="hpText">200</span></div>
       <div class="bar small"><div id="fireFill"></div><span>FLAME</span></div>
     </div>
     <div id="topmid"><span id="waveText">WAVE 1</span> &nbsp;&middot;&nbsp; <span id="enemyText">0 DRAGONS</span></div>
@@ -85,7 +85,7 @@ import * as THREE from 'three';
 
 // ================= CONFIG =================
 const WORLD=560, PMAX=1500;
-const CFG={baseSpeed:30,boostSpeed:48,climb:14,fireDps:60,fireRange:32,fireAngle:0.62,fireDrain:26,fireRegen:18,playerHp:150};
+const CFG={baseSpeed:30,boostSpeed:48,climb:14,fireDps:60,fireRange:32,fireAngle:0.62,fireDrain:26,fireRegen:18,playerHp:200};
 const KINDS={
   storm:{scale:1.0,speed:30,hp:w=>60+8*w,dmg:8,interval:2.2,score:100,body:0xb33a2b,wing:0x79201a,glow:0xff7a3c},
   ember:{scale:1.35,speed:22,hp:w=>130+15*w,dmg:12,interval:3.0,score:250,body:0x41762f,wing:0x2a4d1e,glow:0xa8ff5e},
@@ -681,7 +681,7 @@ function updateEnemies(dt,t){
       // the dragon must swing around to face the player before it can spit fire
       const fx=Math.sin(e.yaw)*Math.cos(e.pitch),fy=Math.sin(e.pitch),fz=Math.cos(e.yaw)*Math.cos(e.pitch);
       const facing=fx*toP.x+fy*toP.y+fz*toP.z;
-      if(facing>0.86){ // ~30 degree aim cone
+      if(facing>0.92){ // ~23 degree aim cone
         e.fireT=e.interval*(0.7+Math.random()*0.6);
         shootBolt(e);
       }else{
@@ -689,6 +689,10 @@ function updateEnemies(dt,t){
         e.fireT=0.12; // not ready — keep turning, re-check soon
       }
     }
+    // charge-up tell: mouth glows and pulses while the dragon is aiming
+    const mg=e.dragon.mouthGlow;
+    const mgT=e.aiming?0.55+0.35*Math.sin(t*18):0;
+    mg.material.opacity+=(mgT-mg.material.opacity)*Math.min(1,10*dt);
     e.flap+=dt*(5+(e.state==='ram'?5:0));
     const fl=Math.sin(e.flap)*0.78+0.12;
     e.dragon.wings[0].rotation.z=-fl;
