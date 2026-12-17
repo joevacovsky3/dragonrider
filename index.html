@@ -92,6 +92,9 @@ setTimeout(function(){
       <b>RMB or Q</b><span>fireball (heavy single hit)</span>
       <b>T</b><span>change dragon color</span>
       <b>E</b><span>inferno burst — 10 fireballs</span>
+      <b>L</b><span>lightning — chain zap</span>
+      <b>I</b><span>ice shards — frost volley</span>
+      <b>V</b><span>sprite form — small & fast dragon</span>
       <b>G</b><span>ground mode — walk the earth</span>
       <b>GLOWING ROOSTS</b><span>fly low over them to heal</span>
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
@@ -119,7 +122,7 @@ setTimeout(function(){
 import * as THREE from 'three';
 
 // ================= CONFIG =================
-const WORLD=560, PMAX=1500;
+const WORLD=820, PMAX=1500;
 const CFG={baseSpeed:30,boostSpeed:48,climb:14,fireDps:60,fireRange:32,fireAngle:0.62,fireDrain:26,fireRegen:18,playerHp:200};
 const KINDS={
   storm:{scale:1.0,speed:30,hp:w=>60+8*w,dmg:8,interval:2.2,score:100,body:0xb33a2b,wing:0x79201a,glow:0xff7a3c},
@@ -165,6 +168,22 @@ function sfx(type){
       g.gain.setValueAtTime(0.0001,t+i*0.13);g.gain.exponentialRampToValueAtTime(0.07,t+i*0.13+0.02);g.gain.exponentialRampToValueAtTime(0.001,t+i*0.13+0.3);
       o.connect(g).connect(AC.destination);o.start(t+i*0.13);o.stop(t+i*0.13+0.35);
     });
+  }else if(type==='zap'){
+    const o=AC.createOscillator(),g=AC.createGain();
+    o.type='square';o.frequency.setValueAtTime(1900,t);o.frequency.exponentialRampToValueAtTime(160,t+0.18);
+    g.gain.setValueAtTime(0.2,t);g.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+    o.connect(g).connect(AC.destination);o.start(t);o.stop(t+0.22);
+    const s=AC.createBufferSource();s.buffer=noiseBuf;
+    const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=2600;
+    const g2=AC.createGain();g2.gain.setValueAtTime(0.16,t);g2.gain.exponentialRampToValueAtTime(0.001,t+0.15);
+    s.connect(f);f.connect(g2);g2.connect(AC.destination);s.start(t);s.stop(t+0.16);
+  }else if(type==='ice'){
+    [1200,1600,2100].forEach((fr,i)=>{
+      const o=AC.createOscillator(),g=AC.createGain();
+      o.type='triangle';o.frequency.setValueAtTime(fr,t);o.frequency.exponentialRampToValueAtTime(fr*1.6,t+0.1);
+      g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.07,t+0.02);g.gain.exponentialRampToValueAtTime(0.001,t+0.22);
+      o.connect(g).connect(AC.destination);o.start(t);o.stop(t+0.25);
+    });
   }
 }
 function fireSound(on){
@@ -203,7 +222,9 @@ const PEAKS=[
   {x:-330,z:-260,h:62,r:175},{x:-170,z:-380,h:46,r:120},{x:60,z:-430,h:52,r:140},
   {x:350,z:240,h:58,r:165},{x:430,z:90,h:42,r:110},{x:250,z:-320,h:44,r:120},
   {x:-430,z:310,h:50,r:150},{x:-90,z:420,h:40,r:115},{x:480,z:-180,h:46,r:125},
-  {x:-480,z:-60,h:44,r:120}
+  {x:-480,z:-60,h:44,r:120},
+  {x:-620,z:-420,h:56,r:150},{x:640,z:-380,h:50,r:140},{x:600,z:430,h:54,r:150},
+  {x:-640,z:400,h:48,r:140},{x:60,z:650,h:52,r:150},{x:-60,z:-660,h:50,r:145}
 ];
 function terrainH(x,z){
   let h=4.5*Math.sin(x*0.018)*Math.cos(z*0.021)
@@ -221,7 +242,7 @@ function terrainH(x,z){
   return h;
 }
 {
-  const geo=new THREE.PlaneGeometry(1500,1500,210,210);
+  const geo=new THREE.PlaneGeometry(1750,1750,245,245);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   const cols=[];
@@ -259,8 +280,8 @@ const rnd=()=>{_seed=(_seed*16807)%2147483647;return _seed/2147483647;};
   const pineM=new THREE.MeshLambertMaterial({color:0x1d4a2a,flatShading:true});
   const bushM=new THREE.MeshLambertMaterial({color:0x3a6b34,flatShading:true});
   const rockM=new THREE.MeshLambertMaterial({color:0x8a8f96,flatShading:true});
-  for(let i=0;i<430;i++){
-    const x=(rnd()-0.5)*1400,z=(rnd()-0.5)*1400,h=terrainH(x,z);
+  for(let i=0;i<600;i++){
+    const x=(rnd()-0.5)*1650,z=(rnd()-0.5)*1650,h=terrainH(x,z);
     const r=rnd();
     if(h>=1&&h<8&&r<0.42){
       // leafy tree in the lowlands
@@ -282,6 +303,34 @@ const rnd=()=>{_seed=(_seed*16807)%2147483647;return _seed/2147483647;};
       rk.rotation.set(rnd()*3,rnd()*3,rnd()*3);rk.scale.setScalar(0.6+rnd()*(h>12?3.2:2));scene.add(rk);
     }
   }
+  // forests — dense clusters of trees (instanced: 3 draw calls for the whole forest)
+  const FORESTS=[
+    {x:-260,z:180,r:130},{x:330,z:-290,r:140},{x:-120,z:-390,r:110},
+    {x:490,z:330,r:120},{x:-490,z:-240,r:130},{x:180,z:490,r:110},
+    {x:-410,z:440,r:120},{x:610,z:-120,r:110}
+  ];
+  const fTrk=[],fLeaf=[],fPine=[];
+  for(const fc of FORESTS){
+    const n=20+Math.floor(rnd()*16);
+    for(let i=0;i<n;i++){
+      const a=rnd()*Math.PI*2,rr=Math.sqrt(rnd())*fc.r;
+      const x=fc.x+Math.sin(a)*rr,z=fc.z+Math.cos(a)*rr,h=terrainH(x,z);
+      if(h<0.6||h>15)continue;
+      const s=0.9+rnd()*1.6;
+      if(rnd()<0.5){fTrk.push({x,z,h,s,leaf:1});fLeaf.push({x,z,h,s});}
+      else{fTrk.push({x,z,h,s,leaf:0});fPine.push({x,z,h,s});}
+    }
+  }
+  const _fm=new THREE.Matrix4(),_fq=new THREE.Quaternion(),_fs=new THREE.Vector3(),_fp=new THREE.Vector3();
+  const fillInst=(geo,mat,list,fn)=>{
+    if(!list.length)return;
+    const im=new THREE.InstancedMesh(geo,mat,list.length);
+    for(let i=0;i<list.length;i++){fn(list[i],_fp,_fs);_fq.identity();_fm.compose(_fp,_fq,_fs);im.setMatrixAt(i,_fm);}
+    im.instanceMatrix.needsUpdate=true;im.frustumCulled=false;scene.add(im);
+  };
+  fillInst(trunkG,trunkM,fTrk,(t,p,sv)=>{if(t.leaf){p.set(t.x,t.h+1.2*t.s,t.z);sv.setScalar(t.s);}else{p.set(t.x,t.h+0.9*t.s,t.z);sv.set(t.s*0.7,t.s*0.8,t.s*0.7);}});
+  fillInst(leafG,leafM,fLeaf,(t,p,sv)=>{p.set(t.x,t.h+4.1*t.s,t.z);sv.setScalar(t.s);});
+  fillInst(pineG,pineM,fPine,(t,p,sv)=>{p.set(t.x,t.h+3.1*t.s,t.z);sv.setScalar(t.s);});
 }
 // clouds
 function radialTex(inner,outer){
@@ -295,16 +344,16 @@ function radialTex(inner,outer){
 const cloudTex=radialTex('rgba(255,255,255,0.95)','rgba(255,255,255,0.45)');
 const glowTex=radialTex('rgba(255,220,150,1)','rgba(255,120,30,0.5)');
 const clouds=[];
-for(let i=0;i<26;i++){
+for(let i=0;i<34;i++){
   const s=new THREE.Sprite(new THREE.SpriteMaterial({map:cloudTex,transparent:true,opacity:0.8,depthWrite:false}));
-  s.position.set((Math.random()-0.5)*1600,75+Math.random()*95,(Math.random()-0.5)*1600);
+  s.position.set((Math.random()-0.5)*1850,75+Math.random()*95,(Math.random()-0.5)*1850);
   const sc=55+Math.random()*95;
   s.scale.set(sc,sc*0.5,1);
   scene.add(s);clouds.push(s);
 }
 // roosts (healing rings)
 const roosts=[];
-for(const [rx,rz] of [[0,0],[270,-190],[-250,230]]){
+for(const [rx,rz] of [[0,0],[270,-190],[-250,230],[520,390],[-540,-360],[400,-560],[-420,540]]){
   const h=terrainH(rx,rz);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(13,0.7,8,42),new THREE.MeshBasicMaterial({color:0x59e6ff,transparent:true,opacity:0.85}));
   ring.rotation.x=Math.PI/2;ring.position.set(rx,h+1.3,rz);scene.add(ring);
@@ -318,7 +367,7 @@ const hazards=[];
 {
   // rock spires — jagged pillars in the mountains
   for(let i=0;i<30;i++){
-    const x=(rnd()-0.5)*1300,z=(rnd()-0.5)*1300,h=terrainH(x,z);
+    const x=(rnd()-0.5)*1560,z=(rnd()-0.5)*1560,h=terrainH(x,z);
     if(h>11){
       const sh=9+rnd()*17,sr=1.6+rnd()*2.2;
       const m=new THREE.Mesh(new THREE.ConeGeometry(sr,sh,6),new THREE.MeshLambertMaterial({color:0x666a71,flatShading:true}));
@@ -327,7 +376,7 @@ const hazards=[];
     }
   }
   // lava pools — glowing, burning ground
-  for(const [lx,lz] of [[-360,140],[310,-360],[140,390],[-120,-150]]){
+  for(const [lx,lz] of [[-360,140],[310,-360],[140,390],[-120,-150],[540,-430],[-470,490]]){
     const lh=terrainH(lx,lz),lr=13+rnd()*8;
     const geo=new THREE.CircleGeometry(lr,26);geo.rotateX(-Math.PI/2);
     const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff5a1f}));
@@ -338,7 +387,7 @@ const hazards=[];
   }
   // thorn brambles — slow you down and sting
   for(let i=0;i<34;i++){
-    const x=(rnd()-0.5)*1300,z=(rnd()-0.5)*1300,h=terrainH(x,z);
+    const x=(rnd()-0.5)*1560,z=(rnd()-0.5)*1560,h=terrainH(x,z);
     if(h>=1&&h<8){
       const s=1.1+rnd()*1.3;
       const m=new THREE.Mesh(new THREE.IcosahedronGeometry(s,0),new THREE.MeshLambertMaterial({color:0x5a2a4a,flatShading:true}));
@@ -527,10 +576,13 @@ try{
     localStorage.setItem('dr-color','9');
   }
 }catch(e){}
+let spriteForm=false; // small & fast alternate form (V)
+try{spriteForm=localStorage.getItem('dr-form')==='1';}catch(e){}
 let playerDragon=null;
 function buildPlayerDragon(){
   const c=COLOR_SCHEMES[colorIdx];
   playerDragon=buildDragon(1.3,c.body,c.wing,c.glow);
+  playerDragon.group.scale.setScalar(spriteForm?0.7:1.3);
   scene.add(playerDragon.group);
   // rider (sells the "ride" fantasy)
   const rm=new THREE.MeshLambertMaterial({color:0xb06a30,flatShading:true});
@@ -596,6 +648,13 @@ function setColor(i){
   buildPlayerDragon();
   syncSwatches();
   msg('DRAGON: '+COLOR_SCHEMES[colorIdx].name.toUpperCase());
+}
+function toggleSpriteForm(){
+  spriteForm=!spriteForm;
+  try{localStorage.setItem('dr-form',spriteForm?'1':'0');}catch(e){}
+  if(playerDragon)playerDragon.group.scale.setScalar(spriteForm?0.7:1.3);
+  msg(spriteForm?'SPRITE FORM — small & fast':'DRAGON FORM');
+  sfx('wave');
 }
 buildPlayerDragon();
 // menu color swatches
@@ -1046,6 +1105,119 @@ function infernoBurst(){
   msg('INFERNO BURST!');
   return true;
 }
+// ================= LIGHTNING (L) — chain hitscan zap =================
+let lightningCd=0;
+const lbolts=[];
+function lightningArc(a,b,color){
+  const pts=[];const segs=9;
+  const dv=new THREE.Vector3().subVectors(b,a);const len=dv.length()||1;
+  const p1=new THREE.Vector3(0,1,0).cross(dv);if(p1.lengthSq()<0.01)p1.set(1,0,0);p1.normalize();
+  const p2=new THREE.Vector3().crossVectors(dv,p1).normalize();
+  for(let i=0;i<=segs;i++){
+    const t=i/segs;const p=new THREE.Vector3().lerpVectors(a,b,t);
+    if(i>0&&i<segs){const j=len*0.07*(1-Math.abs(t-0.5)*1.2);p.addScaledVector(p1,(Math.random()-0.5)*2*j);p.addScaledVector(p2,(Math.random()-0.5)*2*j);}
+    pts.push(p);
+  }
+  const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({color,transparent:true,opacity:1,blending:THREE.AdditiveBlending,depthWrite:false}));
+  scene.add(line);lbolts.push({line,life:0.16,max:0.16});
+}
+function castLightning(){
+  if(state!=='playing'||!player.alive||lightningCd>0)return false;
+  lightningCd=1.1;
+  const mp=mouthWorld();
+  const dir=attackDir(new THREE.Vector3());
+  let best=null,bestScore=-2;const to=new THREE.Vector3();
+  for(const e of enemies){
+    if(e.hp<=0)continue;
+    to.subVectors(e.pos,mp);const dist=to.length();if(dist>250)continue;
+    to.normalize();const dot=to.dot(dir);if(dot<0.85)continue;
+    const score=dot*2-dist/250;if(score>bestScore){bestScore=score;best=e;}
+  }
+  const target=best?best.pos.clone():mp.clone().addScaledVector(dir,210);
+  lightningArc(mp,target,0xdff2ff);
+  burst(mp.x,mp.y,mp.z,12,0xcfeaff,16);
+  sfx('zap');shake(0.12);
+  if(best){
+    best.hp-=60;best.hitFlash=0.2;
+    burst(best.pos.x,best.pos.y,best.pos.z,22,0xbfe4ff,18);
+    burst(best.pos.x,best.pos.y,best.pos.z,10,0xffffff,14);
+    let chained=0;const hitSet=new Set([best]);
+    for(const e of enemies){
+      if(chained>=2)break;
+      if(e.hp<=0||hitSet.has(e))continue;
+      if(e.pos.distanceTo(best.pos)<70){
+        lightningArc(best.pos,e.pos,0x9fd4ff);
+        e.hp-=30;e.hitFlash=0.2;hitSet.add(e);chained++;
+        burst(e.pos.x,e.pos.y,e.pos.z,12,0x9fd4ff,14);
+      }
+    }
+    msg('LIGHTNING!');
+  }
+  return true;
+}
+function updateLightningFx(dt){
+  lightningCd-=dt;
+  for(let i=lbolts.length-1;i>=0;i--){
+    const bl=lbolts[i];bl.life-=dt;
+    bl.line.material.opacity=Math.max(0,bl.life/bl.max);
+    if(bl.life<=0){scene.remove(bl.line);bl.line.geometry.dispose();bl.line.material.dispose();lbolts.splice(i,1);}
+  }
+}
+// ================= ICE SHARDS (I) — frost volley =================
+let iceCd=0;
+const iceShards=[];
+function fireIceShards(){
+  if(state!=='playing'||!player.alive||iceCd>0)return false;
+  iceCd=0.7;
+  const mp=mouthWorld();
+  const fwd=attackDir(new THREE.Vector3());
+  const up=new THREE.Vector3(0,1,0);
+  const right=new THREE.Vector3().crossVectors(fwd,up).normalize();
+  if(right.lengthSq()<0.01)right.set(1,0,0);
+  const N=5,zaxis=new THREE.Vector3(0,0,1);
+  for(let i=0;i<N;i++){
+    const spread=(i-(N-1)/2)*0.15;
+    const dir=new THREE.Vector3().addScaledVector(fwd,1).addScaledVector(right,Math.tan(spread)).normalize();
+    const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.75,0),new THREE.MeshBasicMaterial({color:0xcfeeff}));
+    m.scale.set(0.55,0.55,1.9);
+    m.position.copy(mp);
+    m.quaternion.setFromUnitVectors(zaxis,dir);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x9fd8ff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+    glow.scale.setScalar(3.6);m.add(glow);
+    scene.add(m);
+    iceShards.push({mesh:m,vel:dir.clone().multiplyScalar(95),life:2.2,dmg:26});
+  }
+  burst(mp.x,mp.y,mp.z,16,0xcfeeff,16);
+  sfx('ice');
+  msg('ICE SHARDS!');
+  return true;
+}
+function updateIceShards(dt){
+  iceCd-=dt;
+  for(let i=iceShards.length-1;i>=0;i--){
+    const s=iceShards[i];s.life-=dt;
+    const a=_v1.copy(s.mesh.position);
+    s.mesh.position.addScaledVector(s.vel,dt);
+    const c=s.mesh.position;
+    spawnP(c.x,c.y,c.z,(Math.random()-0.5)*3,(Math.random()-0.5)*3,(Math.random()-0.5)*3,0.3,4,0x9fd8ff,-1,6);
+    let hit=false;
+    for(const e of enemies){
+      if(e.hp<=0)continue;
+      if(pointSegDist(e.pos,a,c)<8+e.size*2.5){
+        e.hp-=s.dmg;e.hitFlash=0.15;
+        burst(c.x,c.y,c.z,14,0x9fd8ff,14);
+        burst(c.x,c.y,c.z,8,0xffffff,10);
+        hit=true;break;
+      }
+    }
+    if(hit){scene.remove(s.mesh);iceShards.splice(i,1);continue;}
+    if(c.y<terrainH(c.x,c.z)||s.life<=0){
+      burst(c.x,c.y,c.z,10,0x9fd8ff,10);
+      scene.remove(s.mesh);iceShards.splice(i,1);
+    }
+  }
+}
 function updatePballs(dt){
   ballCd-=dt;
   burstCd-=dt;
@@ -1394,6 +1566,7 @@ function updatePlayer(dt){
   }
   const boosting=(keys.ShiftLeft||keys.ShiftRight||boostOverride);
   let target=boosting?CFG.boostSpeed:CFG.baseSpeed;
+  if(spriteForm)target*=1.5; // sprite form is faster
   if(p.thornT>0)target*=0.55; // brambles slow you down
   p.speed+=(target-p.speed)*Math.min(1,2.5*dt);
   const prevY=p.pos.y;
@@ -1519,6 +1692,9 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyT')setColor(colorIdx+1);
   if(e.code==='KeyE')infernoBurst();
   if(e.code==='KeyG'&&state==='playing'){groundMode=!groundMode;msg(groundMode?'GROUND MODE — WALKING THE EARTH':'FLIGHT MODE');}
+  if(e.code==='KeyL')castLightning();
+  if(e.code==='KeyI')fireIceShards();
+  if(e.code==='KeyV')toggleSpriteForm();
   if(state==='menu'&&(e.code==='Enter'||e.code==='Space'))startGame();
   if(state==='over'&&e.code==='KeyR')resetGame();
 });
@@ -1644,6 +1820,8 @@ function animate(){
     updateEnemies(dt,gameT);
     updateBolts(dt);
     updatePballs(dt);
+    updateLightningFx(dt);
+    updateIceShards(dt);
     updateFire(dt);
     updateParticles(dt);
     updateCamera(dt);
@@ -1664,7 +1842,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-24',
+  version:'dragonrider-28',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1695,6 +1873,14 @@ window.__game={
   camDir:()=>{const d=new THREE.Vector3();camera.getWorldDirection(d);return {x:+d.x.toFixed(2),y:+d.y.toFixed(2),z:+d.z.toFixed(2)};},
   ballDir:()=>pballs[0]?{x:+pballs[0].vel.x.toFixed(2),y:+pballs[0].vel.y.toFixed(2),z:+pballs[0].vel.z.toFixed(2)}:null,
   aimVec:()=>{const v=forwardVec(new THREE.Vector3());return {x:+v.x.toFixed(2),y:+v.y.toFixed(2),z:+v.z.toFixed(2)};},
+  renderInfo:()=>({calls:renderer.info.render.calls,tris:renderer.info.render.triangles}),
+  testLightning:()=>castLightning(),
+  testIce:()=>fireIceShards(),
+  shardCount:()=>iceShards.length,
+  boltCount:()=>lbolts.length,
+  spriteForm:()=>spriteForm,
+  toggleSprite:()=>toggleSpriteForm(),
+  dragonScale:()=>playerDragon?playerDragon.group.scale.x:null,
   terrainAt:(x,z)=>+terrainH(x,z).toFixed(2),
   setGround:(v)=>{groundMode=!!v;},
   burst:()=>infernoBurst(),
