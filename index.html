@@ -124,9 +124,10 @@ const CFG={baseSpeed:30,boostSpeed:48,climb:14,fireDps:60,fireRange:32,fireAngle
 const KINDS={
   storm:{scale:1.0,speed:30,hp:w=>60+8*w,dmg:8,interval:2.2,score:100,body:0xb33a2b,wing:0x79201a,glow:0xff7a3c},
   ember:{scale:1.35,speed:22,hp:w=>130+15*w,dmg:12,interval:3.0,score:250,body:0x41762f,wing:0x2a4d1e,glow:0xa8ff5e},
-  boss:{scale:2.3,speed:25,hp:w=>550+120*w,dmg:15,interval:1.6,score:1500,body:0x262233,wing:0x151221,glow:0xffc94d}
+  boss:{scale:2.3,speed:25,hp:w=>550+120*w,dmg:15,interval:1.6,score:1500,body:0x262233,wing:0x151221,glow:0xffc94d},
+  sprite:{scale:0.55,speed:52,hp:w=>28+5*w,dmg:6,interval:1.4,score:150,body:0x9fd8ff,wing:0x5a8fb0,glow:0xd0f0ff}
 };
-const KINDNAME={storm:'STORMWING',ember:'EMBERFANG',boss:'ANCIENT WYRM'};
+const KINDNAME={storm:'STORMWING',ember:'EMBERFANG',boss:'ANCIENT WYRM',sprite:'SKY SPRITE'};
 
 // ================= AUDIO (synth, no assets) =================
 let AC=null,noiseBuf=null,fireSrc=null,fireGain=null;
@@ -685,6 +686,8 @@ function forwardVec(out){
   const p=player,y=Math.cos(p.pitch);
   return out.set(Math.sin(p.yaw)*y,Math.sin(p.pitch),Math.cos(p.yaw)*y);
 }
+// Attack direction: on the ground, fire along the camera so shots follow the crosshair dot; in flight, use the aim vector
+function attackDir(out){if(groundMode&&camera){camera.getWorldDirection(out);return out;}return forwardVec(out);}
 const _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),_v4=new THREE.Vector3();
 const UP=new THREE.Vector3(0,1,0);
 function mouthWorld(){
@@ -986,7 +989,7 @@ function throwFireball(){
   if(state!=='playing'||!player.alive||ballCd>0)return false;
   ballCd=0.45;
   const mp=mouthWorld();
-  const fwd=forwardVec(new THREE.Vector3());
+  const fwd=attackDir(new THREE.Vector3());
   const schF=COLOR_SCHEMES[colorIdx];
   const brF=schF.breath||[0xffcf4d,0xff7a26];
   const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshBasicMaterial({color:brF[0]}));
@@ -1004,7 +1007,7 @@ function infernoBurst(){
   if(state!=='playing'||!player.alive||burstCd>0)return false;
   burstCd=7;
   const mp=mouthWorld();
-  const fwd=forwardVec(new THREE.Vector3());
+  const fwd=attackDir(new THREE.Vector3());
   const up=new THREE.Vector3(0,1,0);
   const right=new THREE.Vector3().crossVectors(fwd,up).normalize();
   if(right.lengthSq()<0.01)right.set(1,0,0);
@@ -1243,7 +1246,7 @@ function updateFire(dt){
     p.fireDelay=0.9;
     if(p.fire<=0){p.fire=0;p.overheat=true;msg('FLAME OVERHEATED!');}
     const mp=mouthWorld();
-    const fwd=forwardVec(_v1);
+    const fwd=attackDir(_v1);
     const sch=COLOR_SCHEMES[colorIdx];
     const br=sch.breath||[0xffcf4d,0xff7a26];
     const smoke=!!sch.smoke;
@@ -1297,7 +1300,7 @@ function startWave(n){
   }
   const count=Math.min(10,2+Math.floor(n*1.1));
   for(let i=0;i<count;i++){
-    const kind=(n%5===0&&i===0)?'boss':(n>=2&&Math.random()<0.35?'ember':'storm');
+    const kind=(n%5===0&&i===0)?'boss':(n>=2&&Math.random()<0.25?'sprite':(n>=2&&Math.random()<0.35?'ember':'storm'));
     const a=Math.random()*Math.PI*2,rad=150+Math.random()*130;
     spawnEnemy(kind,
       THREE.MathUtils.clamp(player.pos.x+Math.sin(a)*rad,-WORLD,WORLD),
@@ -1449,8 +1452,8 @@ function updatePlayer(dt){
 }
 function updateCamera(dt){
   const p=player;
-  const posFwd=groundMode?_v1.set(Math.sin(p.yaw),0,Math.cos(p.yaw)):forwardVec(_v1);
-  const desired=_v2.copy(p.pos).addScaledVector(posFwd,-15.5);
+  const fwd=forwardVec(_v1);
+  const desired=_v2.copy(p.pos).addScaledVector(fwd,-15.5);
   desired.y+=5;
   const gh=terrainH(desired.x,desired.z);
   if(desired.y<gh+2.5)desired.y=gh+2.5;
@@ -1463,9 +1466,7 @@ function updateCamera(dt){
     camera.position.y+=(Math.random()-0.5)*s;
     camera.position.z+=(Math.random()-0.5)*s;
   }
-  // look target follows the aim (pitch) so the player can aim up/down
-  const lc=Math.cos(p.pitch);
-  _v3.set(p.pos.x+Math.sin(p.yaw)*lc*10,p.pos.y+Math.sin(p.pitch)*10,p.pos.z+Math.cos(p.yaw)*lc*10);
+  _v3.copy(p.pos).addScaledVector(fwd,10);
   camera.lookAt(_v3);
   const boosting=(keys.ShiftLeft||keys.ShiftRight||boostOverride);
   const tf=boosting?80:70;
@@ -1663,7 +1664,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-22',
+  version:'dragonrider-24',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1692,6 +1693,8 @@ window.__game={
   hazardCount:()=>hazards.length,
   wingRot:()=>({l:+playerDragon.wings[0].rotation.y.toFixed(2),r:+playerDragon.wings[1].rotation.y.toFixed(2)}),
   camDir:()=>{const d=new THREE.Vector3();camera.getWorldDirection(d);return {x:+d.x.toFixed(2),y:+d.y.toFixed(2),z:+d.z.toFixed(2)};},
+  ballDir:()=>pballs[0]?{x:+pballs[0].vel.x.toFixed(2),y:+pballs[0].vel.y.toFixed(2),z:+pballs[0].vel.z.toFixed(2)}:null,
+  aimVec:()=>{const v=forwardVec(new THREE.Vector3());return {x:+v.x.toFixed(2),y:+v.y.toFixed(2),z:+v.z.toFixed(2)};},
   terrainAt:(x,z)=>+terrainH(x,z).toFixed(2),
   setGround:(v)=>{groundMode=!!v;},
   burst:()=>infernoBurst(),
