@@ -682,13 +682,15 @@ function spawnAlly(i){
   d.group.position.set(x,y,z);
   scene.add(d.group);
   const a={side,c,dragon:d,pos:d.group.position,yaw:player.yaw,pitch:0,speed:34,
-    hp:120,maxHp:120,fireT:1+Math.random()*1.5,flap:Math.random()*6,hitFlash:0,alive:true,
+    hp:500,maxHp:500,fireT:1+Math.random()*1.5,flap:Math.random()*6,hitFlash:0,alive:true,
     orbit:i===0?-1:1,retargetT:0,target:null};
   allies.push(a);
   return a;
 }
+const fallenAllies=[]; // allies that died; respawn at next wave
 function killAlly(a){
   a.alive=false;
+  fallenAllies.push(a.side===-1?0:1); // remember which slot died
   burst(a.pos.x,a.pos.y,a.pos.z,50,0xffb04d,22);
   burst(a.pos.x,a.pos.y,a.pos.z,24,0x777777,12);
   sfx('boom');
@@ -785,11 +787,13 @@ const enemies=[];
 const bolts=[];
 function spawnEnemy(kind,x,y,z){
   const K=KINDS[kind]||KINDS.storm;
-  const d=buildDragon(K.scale,K.body,K.wing,K.glow);
+  // any enemy dragon can be any color — pick one at random from the full palette
+  const c=COLOR_SCHEMES[Math.floor(Math.random()*COLOR_SCHEMES.length)];
+  const d=buildDragon(K.scale,c.body,c.wing,c.glow);
   d.group.position.set(x,y,z);
   scene.add(d.group);
   const hp=K.hp(wave);
-  const e={kind,size:K.scale,hp,maxHp:hp,dmg:K.dmg,interval:K.interval,score:K.score,
+  const e={kind,size:K.scale,hp,maxHp:hp,dmg:K.dmg,interval:K.interval,score:K.score,boltColor:c.glow,
     pos:d.group.position,yaw:Math.atan2(player.pos.x-x,player.pos.z-z),pitch:0,
     speed:K.speed*(0.9+Math.random()*0.2),state:'chase',cooldown:1.2+Math.random(),fireT:1.2+Math.random()*1.8,
     flap:Math.random()*6,hitFlash:0,hitCd:0,ramT:0,orbit:Math.random()<0.5?-1:1,dragon:d};
@@ -805,8 +809,8 @@ function pointSegDist(p,a,b){
   const dx=p.x-(a.x+abx*t),dy=p.y-(a.y+aby*t),dz=p.z-(a.z+abz*t);
   return Math.sqrt(dx*dx+dy*dy+dz*dz);
 }
-function spawnBolt(from,dir,dmg){
-  const m=new THREE.Mesh(new THREE.SphereGeometry(0.55,8,8),new THREE.MeshBasicMaterial({color:0xff8830}));
+function spawnBolt(from,dir,dmg,color){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.55,8,8),new THREE.MeshBasicMaterial({color:color||0xff8830}));
   m.position.copy(from).addScaledVector(dir,3.5);
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   glow.scale.setScalar(3.2);
@@ -814,13 +818,14 @@ function spawnBolt(from,dir,dmg){
   scene.add(m);
   bolts.push({mesh:m,vel:dir.clone().multiplyScalar(46),dmg,life:5});
 }
-function shootBolt(e){
-  const dir=_v1.copy(player.pos).sub(e.pos).normalize();
+function shootBolt(e,targetPos){
+  const tp=targetPos||player.pos;
+  const dir=_v1.copy(tp).sub(e.pos).normalize();
   if(e.kind==='boss'){
     for(const off of [-0.14,0,0.14]){
-      spawnBolt(e.pos,dir.clone().applyAxisAngle(UP,off),e.dmg);
+      spawnBolt(e.pos,dir.clone().applyAxisAngle(UP,off),e.dmg,e.boltColor);
     }
-  }else spawnBolt(e.pos,dir,e.dmg);
+  }else spawnBolt(e.pos,dir,e.dmg,e.boltColor);
   sfx('shoot');
 }
 function removeBolt(i){
@@ -855,10 +860,22 @@ function updateBolts(dt){
         }
       }
       if(hitE){removeBolt(i);continue;}
-    }else if(player.alive&&player.inv<=0&&pointSegDist(player.pos,a,c)<3.4){
-      damagePlayer(b.dmg);
-      burst(c.x,c.y,c.z,10,0xff9940,10);
-      removeBolt(i);continue;
+    }else{
+      // enemy bolts can also hit allies — they screen for the player and take hits
+      let hitA=false;
+      for(const al of allies){
+        if(pointSegDist(al.pos,a,c)<5.5){
+          al.hp-=b.dmg;al.hitFlash=0.15;burst(c.x,c.y,c.z,10,0xff9940,10);
+          if(al.hp<=0)killAlly(al);
+          hitA=true;break;
+        }
+      }
+      if(hitA){removeBolt(i);continue;}
+      if(player.alive&&player.inv<=0&&pointSegDist(player.pos,a,c)<3.4){
+        damagePlayer(b.dmg);
+        burst(c.x,c.y,c.z,10,0xff9940,10);
+        removeBolt(i);continue;
+      }
     }
     if(c.y<terrainH(c.x,c.z)||b.life<=0){
       burst(c.x,c.y,c.z,10,0xff9940,10);
@@ -1038,16 +1055,28 @@ function updateEnemies(dt,t){
     }
     e.fireT-=dt;
     e.aiming=false;
-    if(player.alive&&e.fireT<=0&&dist<125){
-      // the dragon must swing around to face the player before it can spit fire
+    if(e.fireT<=0){
       const fx=Math.sin(e.yaw)*Math.cos(e.pitch),fy=Math.sin(e.pitch),fz=Math.cos(e.yaw)*Math.cos(e.pitch);
-      const facing=fx*toP.x+fy*toP.y+fz*toP.z;
-      if(facing>0.92){ // ~23 degree aim cone
-        e.fireT=e.interval*(0.7+Math.random()*0.6);
-        shootBolt(e);
-      }else{
-        e.aiming=true;
-        e.fireT=0.12; // not ready — keep turning, re-check soon
+      // pick a target: nearest living ally if it's closer than the player, else the player
+      let aimPos=null,aimDist=1e9;
+      for(const al of allies){
+        const ax=al.pos.x-e.pos.x,ay=al.pos.y-e.pos.y,az=al.pos.z-e.pos.z;
+        const d=Math.sqrt(ax*ax+ay*ay+az*az);
+        if(d<aimDist){aimDist=d;aimPos=al.pos;}
+      }
+      if(!(aimPos&&aimDist<dist&&aimDist<125)&&player.alive){aimPos=player.pos;aimDist=dist;}
+      if(aimPos&&aimDist<125){
+        // the dragon must swing around to face its target before it can spit fire
+        const ax=aimPos.x-e.pos.x,ay=aimPos.y-e.pos.y,az=aimPos.z-e.pos.z;
+        const al2=Math.sqrt(ax*ax+ay*ay+az*az)||1;
+        const facing=(fx*ax+fy*ay+fz*az)/al2;
+        if(facing>0.92){ // ~23 degree aim cone
+          e.fireT=e.interval*(0.7+Math.random()*0.6);
+          shootBolt(e,aimPos);
+        }else{
+          e.aiming=true;
+          e.fireT=0.12; // not ready — keep turning, re-check soon
+        }
       }
     }
     // charge-up tell: mouth glows and pulses while the dragon is aiming
@@ -1165,6 +1194,11 @@ function startWave(n){
   wave=n;
   banner('WAVE '+n);
   sfx('wave');
+  // respawn any allies that fell in previous waves
+  while(fallenAllies.length){
+    const slot=fallenAllies.pop();
+    if(!allies.some(a=>(a.side===-1?0:1)===slot)){spawnAlly(slot);}
+  }
   const count=Math.min(10,2+Math.floor(n*1.1));
   for(let i=0;i<count;i++){
     const kind=(n%5===0&&i===0)?'boss':(n>=2&&Math.random()<0.35?'ember':'storm');
@@ -1411,6 +1445,8 @@ function startGame(){
   menuEl.style.display='none';
   hudEl.style.display='block';
   state='playing';
+  clearAllies();
+  fallenAllies.length=0;
   startWave(1);
   spawnAlly(0);spawnAlly(1);
   updateHudNames();
@@ -1433,6 +1469,8 @@ function showDeath(){
   const hn=document.getElementById('hudNames');if(hn)hn.style.display='none';
 }
 function resetGame(){
+  clearAllies();
+  fallenAllies.length=0;
   for(const e of enemies)scene.remove(e.dragon.group);
   enemies.length=0;
   for(const b of bolts)scene.remove(b.mesh);
@@ -1505,7 +1543,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-17',
+  version:'dragonrider-19',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1526,6 +1564,10 @@ window.__game={
   allyCount:()=>allies.length,
   allyInfo:()=>allies.map(a=>({hp:+a.hp.toFixed(0),x:+a.pos.x.toFixed(0),y:+a.pos.y.toFixed(0),z:+a.pos.z.toFixed(0),yaw:+a.yaw.toFixed(2),pitch:+a.pitch.toFixed(2),target:a.target?a.target.kind:null,tgtDist:a.target?+a.pos.distanceTo(a.target.pos).toFixed(0):null})),
   allyFire:()=>{if(allies[0])allyFire(allies[0]);},
+  testKillAlly:()=>{if(allies[0])killAlly(allies[0]);},
+  fallenCount:()=>fallenAllies.length,
+  clearAlliesNow:()=>clearAllies(),
+  enemyColors:()=>enemies.map(e=>({body:e.dragon.mats[0].color.getHexString(),bolt:e.boltColor?e.boltColor.toString(16):null})),
   burst:()=>infernoBurst(),
   ballColor:()=>pballs[0]?pballs[0].mesh.material.color.getHexString():null,
   burstColors:()=>pballs.slice(0,3).map(b=>b.mesh.material.color.getHexString()),
