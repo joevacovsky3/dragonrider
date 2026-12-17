@@ -1551,7 +1551,10 @@ function syncDragonTransform(dt){
   g.position.copy(p.pos);
   g.rotation.order='YXZ';
   if(groundMode){
-    g.rotation.set(0,p.yaw,0); // level body while walking
+    // level body while walking — lerp pitch/roll so pressing G never snaps
+    g.rotation.x+=(0-g.rotation.x)*Math.min(1,8*dt);
+    g.rotation.y=p.yaw;
+    g.rotation.z+=(0-g.rotation.z)*Math.min(1,8*dt);
   }else{
     g.rotation.set(-p.pitch,p.yaw,p.bank);
   }
@@ -1565,20 +1568,17 @@ function syncDragonTransform(dt){
     playerDragon.wings[0].rotation.set(0,0,-fl);
     playerDragon.wings[1].rotation.set(0,0, fl);
   }
-  // legs: on the ground they extend and stride; in flight they tuck
+  // legs: on the ground they extend and stride; in flight they tuck — all lerped so pressing G never pops
   if(playerDragon.legs){
-    if(groundMode){
-      const wp=p.flap*1.7;
-      playerDragon.legs[0].rotation.x=Math.sin(wp)*0.5;
-      playerDragon.legs[1].rotation.x=Math.sin(wp+Math.PI)*0.5;
-      playerDragon.legs[0].scale.y=1.7;
-      playerDragon.legs[1].scale.y=1.7;
-    }else{
-      playerDragon.legs[0].rotation.x=0;
-      playerDragon.legs[1].rotation.x=0;
-      playerDragon.legs[0].scale.y=1;
-      playerDragon.legs[1].scale.y=1;
-    }
+    const wp=p.flap*1.7;
+    const tr0=groundMode?Math.sin(wp)*0.4:0;
+    const tr1=groundMode?Math.sin(wp+Math.PI)*0.4:0;
+    const ts=groundMode?1.5:1;
+    const k=Math.min(1,10*dt);
+    playerDragon.legs[0].rotation.x+=(tr0-playerDragon.legs[0].rotation.x)*k;
+    playerDragon.legs[1].rotation.x+=(tr1-playerDragon.legs[1].rotation.x)*k;
+    playerDragon.legs[0].scale.y+=(ts-playerDragon.legs[0].scale.y)*k;
+    playerDragon.legs[1].scale.y+=(ts-playerDragon.legs[1].scale.y)*k;
   }
   for(let j=0;j<playerDragon.tail.length;j++)playerDragon.tail[j].rotation.y=Math.sin(gameT*5-j*0.7)*0.15;
   const mg=playerDragon.mouthGlow.material;
@@ -1915,7 +1915,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-33',
+  version:'dragonrider-34',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
