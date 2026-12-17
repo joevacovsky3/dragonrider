@@ -512,25 +512,44 @@ function buildDragon(scale,bodyC,wingC,glowC,breed){
     }
   }
   g.add(head);
-  // wings (breed-scaled) with finger bones
-  const ws=new THREE.Shape();
-  ws.moveTo(0,0);ws.lineTo(1.2,0.9);ws.lineTo(3.4,1.5);ws.lineTo(5.6,1.1);ws.lineTo(5.2,-0.5);ws.lineTo(3.4,-0.55);ws.lineTo(3.8,-1.5);ws.lineTo(2.2,-0.9);ws.lineTo(1.0,-1.2);ws.lineTo(0,-0.5);
-  ws.closePath();
-  const wingGeo=new THREE.ShapeGeometry(ws);
-  wingGeo.rotateX(Math.PI/2);
-  wingGeo.userData.base=Float32Array.from(wingGeo.attributes.position.array); // rest shape for fluid flex
-  function wingBones(parent){
+  // wings (breed-scaled) — split at the wrist into inner + outer segments. The outer half bends
+  // around the wrist joint with a lag, so each wing whips fluidly instead of pivoting as one
+  // rigid plank. Membrane AND finger bones are split together at the same line, so nothing tears.
+  const SPLIT=2.6;
+  const wi=new THREE.Shape();
+  wi.moveTo(0,0);wi.lineTo(1.2,0.9);wi.lineTo(SPLIT,1.2818);wi.lineTo(SPLIT,-1.05);wi.lineTo(2.2,-0.9);wi.lineTo(1.0,-1.2);wi.lineTo(0,-0.5);wi.closePath();
+  const wo=new THREE.Shape();
+  wo.moveTo(0,1.2818);wo.lineTo(0.8,1.5);wo.lineTo(3.0,1.1);wo.lineTo(2.6,-0.5);wo.lineTo(0.8,-0.55);wo.lineTo(1.2,-1.5);wo.lineTo(0,-1.05);wo.closePath();
+  const wGeoI=new THREE.ShapeGeometry(wi);wGeoI.rotateX(Math.PI/2);
+  const wGeoO=new THREE.ShapeGeometry(wo);wGeoO.rotateX(Math.PI/2);
+  function wingBones(parentIn,parentOut){
     for(const [ang,len] of [[0.41,3.5],[0.19,5.3],[-0.08,4.3],[-0.37,3.8]]){
-      const bo=new THREE.Mesh(new THREE.BoxGeometry(len,0.07,0.11),hornM);
-      bo.position.set(Math.cos(ang)*len/2,0.04,Math.sin(ang)*len/2);
-      bo.rotation.y=-ang;
-      parent.add(bo);
+      const ca=Math.cos(ang),sa=Math.sin(ang);
+      const tC=(ca*len>SPLIT)?SPLIT/(ca*len):1;   // bone fraction living in the inner segment
+      const lenIn=len*tC;
+      const bi=new THREE.Mesh(new THREE.BoxGeometry(lenIn,0.07,0.11),hornM);
+      bi.position.set(ca*lenIn/2,0.04,sa*lenIn/2);bi.rotation.y=-ang;
+      parentIn.add(bi);
+      if(tC<1){
+        const lenOut=len*(1-tC);
+        const bo=new THREE.Mesh(new THREE.BoxGeometry(lenOut,0.07,0.11),hornM);
+        bo.position.set((ca*len-SPLIT)/2,0.04,sa*len*(tC+1)/2);bo.rotation.y=-ang;
+        parentOut.add(bo);
+      }
     }
   }
-  const rWing=new THREE.Group();rWing.add(new THREE.Mesh(wingGeo,wingM));wingBones(rWing);
-  rWing.position.set(0.45,0.3,0.1);rWing.scale.setScalar(B.wing);g.add(rWing);
-  const lWing=new THREE.Group();lWing.add(new THREE.Mesh(wingGeo,wingM));wingBones(lWing);
-  lWing.scale.set(-B.wing,B.wing,B.wing);lWing.position.set(-0.45,0.3,0.1);g.add(lWing);
+  function makeWing(){
+    const root=new THREE.Group(),outerG=new THREE.Group();
+    root.add(new THREE.Mesh(wGeoI,wingM));
+    outerG.position.set(SPLIT,0,0);          // wrist joint sits exactly on the shared cut edge
+    outerG.add(new THREE.Mesh(wGeoO,wingM));
+    wingBones(root,outerG);
+    root.add(outerG);
+    return {root,outer:outerG};
+  }
+  const wR=makeWing(),wL=makeWing();
+  wR.root.position.set(0.45,0.3,0.1);wR.root.scale.setScalar(B.wing);g.add(wR.root);
+  wL.root.scale.set(-B.wing,B.wing,B.wing);wL.root.position.set(-0.45,0.3,0.1);g.add(wL.root);
   // tail (+ optional spiked club)
   const tail=[];let tp=g;
   const nTail=B.tailClub?5:4;
@@ -589,7 +608,7 @@ function buildDragon(scale,bodyC,wingC,glowC,breed){
     g.add(sp);
   }
   g.scale.setScalar(scale);
-  return {group:g,wings:[lWing,rWing],tail,head,mouthGlow,mats:[bodyM,wingM],jawPivot,legs,wingGeo};
+  return {group:g,wings:[wL.root,wR.root],wingOuters:[wL.outer,wR.outer],tail,head,mouthGlow,mats:[bodyM,wingM],jawPivot,legs};
 }
 
 // ================= PLAYER =================
@@ -1572,20 +1591,12 @@ function syncDragonTransform(dt){
     playerDragon.wings[0].rotation.set(0,0,-fl);
     playerDragon.wings[1].rotation.set(0,0, fl);
   }
-  // fluid wing membrane: a traveling bend runs out along the span (tip lags the shoulder) + a soft ripple,
-  // so the wing whips instead of pivoting like a plank; finger bones stay rigid like real supports
-  const wg=playerDragon.wingGeo;
-  if(wg&&wg.userData.base){
-    const pos=wg.attributes.position,base=wg.userData.base;
-    const ph=p.flap;
-    const amp=groundMode?0.16:0.55; // gentler while the wings are folded on the ground
-    for(let i=0;i<pos.count;i++){
-      const bx=base[i*3];
-      const t=bx>0?bx/5.6:0;                 // 0 at shoulder -> 1 at wingtip
-      pos.array[i*3+1]=base[i*3+1]+Math.sin(ph-t*1.7)*amp*t*t+Math.sin(ph*2.3-bx*1.35)*0.12*t;
-    }
-    pos.needsUpdate=true;
-    wg.computeVertexNormals();
+  // fluid wing flex: the outer segment bends around the wrist joint, lagging the root beat,
+  // so each wing whips like a living membrane instead of swinging as one rigid panel
+  if(playerDragon.wingOuters){
+    const bend=Math.sin(p.flap-0.9)*(groundMode?0.12:0.5);
+    playerDragon.wingOuters[0].rotation.z=-bend;
+    playerDragon.wingOuters[1].rotation.z= bend;
   }
   // legs: on the ground they extend, thicken and stride; in flight they tuck — all lerped so pressing G never pops
   if(playerDragon.legs){
@@ -1937,7 +1948,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-37',
+  version:'dragonrider-38',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1964,7 +1975,7 @@ window.__game={
   enemyColors:()=>enemies.map(e=>({body:e.dragon.mats[0].color.getHexString(),bolt:e.boltColor?e.boltColor.toString(16):null})),
   groundMode:()=>groundMode,
   legInfo:()=>playerDragon.legs?{lrx:+playerDragon.legs[0].rotation.x.toFixed(2),lsy:+playerDragon.legs[0].scale.y.toFixed(2),lsx:+playerDragon.legs[0].scale.x.toFixed(2)}:null,
-  wingFlex:()=>{const w=playerDragon.wingGeo;if(!w||!w.userData.base)return null;const p=w.attributes.position;let m=0;for(let i=0;i<p.count;i++)m=Math.max(m,Math.abs(p.array[i*3+1]-w.userData.base[i*3+1]));return +m.toFixed(3);},
+  wingFlex:()=>playerDragon.wingOuters?+playerDragon.wingOuters[1].rotation.z.toFixed(3):null,
   hazardCount:()=>hazards.length,
   wingRot:()=>({l:+playerDragon.wings[0].rotation.y.toFixed(2),r:+playerDragon.wings[1].rotation.y.toFixed(2)}),
   camDir:()=>{const d=new THREE.Vector3();camera.getWorldDirection(d);return {x:+d.x.toFixed(2),y:+d.y.toFixed(2),z:+d.z.toFixed(2)};},
