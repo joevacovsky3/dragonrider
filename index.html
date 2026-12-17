@@ -16,6 +16,8 @@ canvas{display:block}
 #fireFill.hot{background:linear-gradient(90deg,#801010,#ff3030)}
 .bar span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:10px;letter-spacing:2px;color:#fff;text-shadow:0 1px 2px #000}
 #topleft{position:absolute;top:14px;left:14px}
+#speedBox{color:#fff;font-size:17px;letter-spacing:1px;text-shadow:0 1px 3px #000;margin-top:2px;font-weight:700}
+#speedBox em{font-style:normal;font-size:9px;color:#9fc3e8;letter-spacing:2px;margin-left:4px}
 #topmid{position:absolute;top:16px;left:50%;transform:translateX(-50%);color:#fff;font-size:14px;letter-spacing:2px;text-shadow:0 1px 3px #000;white-space:nowrap}
 #topright{position:absolute;top:14px;right:14px;color:#ffd76a;font-size:17px;letter-spacing:2px;text-shadow:0 1px 3px #000}
 #crosshair{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 6px rgba(0,0,0,.9)}
@@ -73,6 +75,7 @@ setTimeout(function(){
     <div id="topleft">
       <div class="bar"><div id="hpFill"></div><span id="hpText">200</span></div>
       <div class="bar small"><div id="fireFill"></div><span>FLAME</span></div>
+      <div id="speedBox"><span id="speedVal">0</span><em>KM/H</em></div>
     </div>
     <div id="topmid"><span id="waveText">WAVE 1</span> &nbsp;&middot;&nbsp; <span id="enemyText">0 DRAGONS</span></div>
     <div id="topright">SCORE <span id="scoreText">0</span></div>
@@ -810,7 +813,7 @@ function shake(v){shakeT=Math.max(shakeT,v);}
 
 // ================= DOM REFS =================
 const $=id=>document.getElementById(id);
-const hudEl=$('hud'),hpFill=$('hpFill'),hpText=$('hpText'),fireFill=$('fireFill'),scoreText=$('scoreText'),waveText=$('waveText'),enemyText=$('enemyText'),msgEl=$('msg'),bannerEl=$('banner'),vignette=$('vignette'),bossbar=$('bossbar'),bossFill=$('bossFill'),arrowEl=$('arrow'),arrowDist=$('arrowDist'),menuEl=$('menu'),pauseEl=$('pause'),deathEl=$('death'),deathStats=$('deathStats');
+const hudEl=$('hud'),hpFill=$('hpFill'),hpText=$('hpText'),fireFill=$('fireFill'),scoreText=$('scoreText'),waveText=$('waveText'),enemyText=$('enemyText'),msgEl=$('msg'),bannerEl=$('banner'),vignette=$('vignette'),bossbar=$('bossbar'),bossFill=$('bossFill'),arrowEl=$('arrow'),arrowDist=$('arrowDist'),menuEl=$('menu'),pauseEl=$('pause'),deathEl=$('death'),deathStats=$('deathStats'),speedVal=$('speedVal');
 let msgT=null,banT=null,vinT=null;
 function msg(text,dur){
   msgEl.textContent=text;msgEl.style.opacity=1;
@@ -1747,6 +1750,7 @@ function updateHUD(){
   scoreText.textContent=score;
   waveText.textContent='WAVE '+Math.max(1,wave);
   enemyText.textContent=enemies.length+(enemies.length===1?' DRAGON':' DRAGONS');
+  speedVal.textContent=Math.round(p.speed*3.6);
   const boss=enemies.find(e=>e.kind==='boss');
   if(boss){bossbar.style.display='block';bossFill.style.width=Math.max(0,boss.hp/boss.maxHp*100)+'%';}
   else bossbar.style.display='none';
@@ -1933,7 +1937,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-36',
+  version:'dragonrider-37',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
