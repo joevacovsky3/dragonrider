@@ -794,9 +794,11 @@ function throwFireball(){
   ballCd=0.45;
   const mp=mouthWorld();
   const fwd=forwardVec(new THREE.Vector3());
-  const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshBasicMaterial({color:0xffa62e}));
+  const schF=COLOR_SCHEMES[colorIdx];
+  const brF=schF.breath||[0xffcf4d,0xff7a26];
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshBasicMaterial({color:brF[0]}));
   m.position.copy(mp);
-  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+  const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:brF[1],transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   glow.scale.setScalar(5.5);
   m.add(glow);
   scene.add(m);
@@ -833,15 +835,17 @@ function infernoBurst(){
       if(diff<bestDiff){bestDiff=diff;tgt=e;}
     }
     const dir=new THREE.Vector3().addScaledVector(fwd,1).addScaledVector(right,Math.tan(a)).addScaledVector(up2,v).normalize();
-    const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshBasicMaterial({color:0xffa62e}));
+    const schB=COLOR_SCHEMES[colorIdx];
+    const brB=schB.breath||[0xffcf4d,0xff7a26];
+    const m=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),new THREE.MeshBasicMaterial({color:brB[0]}));
     m.position.copy(mp);
-    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:brB[1],transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
     glow.scale.setScalar(5.5);
     m.add(glow);
     scene.add(m);
     pballs.push({mesh:m,vel:dir.multiplyScalar(85),life:3,dmg:70,turn:14,target:tgt});
   }
-  burst(mp.x,mp.y,mp.z,30,0xff6a1f,18); // big muzzle flash
+  burst(mp.x,mp.y,mp.z,30,COLOR_SCHEMES[colorIdx].glow,18); // muzzle flash in dragon color
   sfx('boom');
   msg('INFERNO BURST!');
   return true;
@@ -894,7 +898,7 @@ function updatePballs(dt){
     }
     if(hit){scene.remove(b.mesh);pballs.splice(i,1);continue;}
     if(c.y<terrainH(c.x,c.z)||b.life<=0){
-      burst(c.x,c.y,c.z,10,0xff9940,10);
+      burst(c.x,c.y,c.z,10,(COLOR_SCHEMES[colorIdx].breath||[0xffcf4d,0xff7a26])[0],10);
       scene.remove(b.mesh);pballs.splice(i,1);
     }
   }
@@ -1062,7 +1066,7 @@ function updateFire(dt){
       dbg.hits++;
       e.hp-=CFG.fireDps*dt;
       e.hitFlash=0.12;
-      if(Math.random()<0.35)spawnP(e.pos.x,e.pos.y,e.pos.z,(Math.random()-0.5)*10,(Math.random()-0.5)*10,(Math.random()-0.5)*10,0.3,5,0xffe08a,0,0);
+      if(Math.random()<0.35)spawnP(e.pos.x,e.pos.y,e.pos.z,(Math.random()-0.5)*10,(Math.random()-0.5)*10,(Math.random()-0.5)*10,0.3,5,br[0],0,0);
     }
     fireSound(true);
   }else{
@@ -1410,7 +1414,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-14',
+  version:'dragonrider-15',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1432,6 +1436,8 @@ window.__game={
   allyInfo:()=>allies.map(a=>({hp:+a.hp.toFixed(0),x:+a.pos.x.toFixed(0),y:+a.pos.y.toFixed(0),z:+a.pos.z.toFixed(0),yaw:+a.yaw.toFixed(2),pitch:+a.pitch.toFixed(2),target:a.target?a.target.kind:null,tgtDist:a.target?+a.pos.distanceTo(a.target.pos).toFixed(0):null})),
   allyFire:()=>{if(allies[0])allyFire(allies[0]);},
   burst:()=>infernoBurst(),
+  ballColor:()=>pballs[0]?pballs[0].mesh.material.color.getHexString():null,
+  burstColors:()=>pballs.slice(0,3).map(b=>b.mesh.material.color.getHexString()),
   sceneCount:()=>scene.children.length,
   boost:on=>{boostOverride=!!on;},
   terrainH:(x,z)=>terrainH(x,z),
