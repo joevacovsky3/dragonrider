@@ -95,12 +95,19 @@ setTimeout(function(){
       <b>GLOWING ROOSTS</b><span>fly low over them to heal</span>
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
     </div>
+    <div style="margin-top:6px;font-size:11px;color:#888">NAME YOUR DRAGONS</div>
+    <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
+      <input id="nameYou" maxlength="12" placeholder="Your dragon" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
+      <input id="nameAlly0" maxlength="12" placeholder="Ally 1" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
+      <input id="nameAlly1" maxlength="12" placeholder="Ally 2" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
+    </div>
     <div class="colors" id="colorRow"></div>
     <div style="margin-top:6px;font-size:11px;color:#888">ALLY COLOR</div>
     <div class="colors" id="allyColorRow"></div>
     <button id="startBtn">TAKE FLIGHT</button>
   </div>
-  <div id="pause">PAUSED &mdash; CLICK TO RESUME</div>
+  <div id="hudNames" style="position:fixed;top:8px;left:8px;font-size:12px;color:#fff;text-shadow:0 1px 3px #000;z-index:5;display:none;line-height:1.6"></div>
+<div id="pause">PAUSED &mdash; CLICK TO RESUME</div>
   <div id="death">
     <h1>YOU FELL</h1>
     <div class="stats" id="deathStats"></div>
@@ -507,6 +514,32 @@ buildPlayerDragon();
   });
   syncSwatches();
 }
+// Dragon names
+let dragonNames={you:'',ally0:'',ally1:''};
+function loadDragonNames(){
+  try{
+    const s=localStorage.getItem('dr-names');
+    if(s){const p=JSON.parse(s);if(p&&typeof p==='object')dragonNames={you:p.you||'',ally0:p.ally0||'',ally1:p.ally1||''};}
+  }catch(e){}
+}
+function saveDragonNames(){
+  try{localStorage.setItem('dr-names',JSON.stringify(dragonNames));}catch(e){}
+}
+loadDragonNames();
+window.addEventListener('DOMContentLoaded',()=>{
+  const nYou=document.getElementById('nameYou'),nA0=document.getElementById('nameAlly0'),nA1=document.getElementById('nameAlly1');
+  if(nYou)nYou.value=dragonNames.you;
+  if(nA0)nA0.value=dragonNames.ally0;
+  if(nA1)nA1.value=dragonNames.ally1;
+  const save=()=>{
+    dragonNames.you=(nYou?.value||'').trim().slice(0,12);
+    dragonNames.ally0=(nA0?.value||'').trim().slice(0,12);
+    dragonNames.ally1=(nA1?.value||'').trim().slice(0,12);
+    saveDragonNames();
+  };
+  [nYou,nA0,nA1].forEach(el=>{if(el)el.addEventListener('input',save);});
+});
+
 // Ally color selection: -1 = auto (derive from player), 0-10 = specific scheme
 let allyColorIdx=[-1,-1];
 function loadAllyColors(){
@@ -1380,13 +1413,24 @@ function startGame(){
   state='playing';
   startWave(1);
   spawnAlly(0);spawnAlly(1);
+  updateHudNames();
   try{canvas.requestPointerLock();}catch(err){}
+}
+function updateHudNames(){
+  const el=document.getElementById('hudNames');
+  if(!el)return;
+  const you=dragonNames.you||'YOU';
+  const a0=dragonNames.ally0||'ALLY 1';
+  const a1=dragonNames.ally1||'ALLY 2';
+  el.innerHTML='<b>'+you+'</b><br><span style="color:#8cf">'+a0+'</span><br><span style="color:#8f8">'+a1+'</span>';
+  el.style.display='block';
 }
 function showDeath(){
   if(state!=='playing')return;
   state='over';
   deathStats.innerHTML='SCORE <b style="color:#ffd76a">'+score+'</b><br>WAVE '+Math.max(1,wave)+' &middot; '+kills+' DRAGONS SLAIN';
   deathEl.style.display='flex';
+  const hn=document.getElementById('hudNames');if(hn)hn.style.display='none';
 }
 function resetGame(){
   for(const e of enemies)scene.remove(e.dragon.group);
@@ -1461,7 +1505,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-16',
+  version:'dragonrider-17',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
