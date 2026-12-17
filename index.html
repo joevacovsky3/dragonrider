@@ -625,7 +625,8 @@ function allyFire(a){
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   glow.scale.setScalar(4.5);m.add(glow);scene.add(m);
   const dir=new THREE.Vector3().subVectors(a.target.pos,mp).normalize();
-  bolts.push({mesh:m,vel:dir.multiplyScalar(60),dmg:25,life:4,friendly:true,from:'ally'});
+  // homing bolt: tracks the target, strong turn rate = real aim assist
+  bolts.push({mesh:m,vel:dir.multiplyScalar(75),dmg:30,life:5,friendly:true,from:'ally',tgt:a.target,turn:14});
   sfx('shoot');
 }
 function updateAllies(dt,t){
@@ -650,13 +651,13 @@ function updateAllies(dt,t){
     // desired yaw/pitch from direction
     const wantYaw=Math.atan2(dx,dz);
     const wantPitch=Math.asin(Math.max(-1,Math.min(1,dy)));
-    // turn toward desired (gentle, no overshoot)
+    // turn toward desired — snappy aim assist
     let dyaw=wantYaw-a.yaw;
     while(dyaw>Math.PI)dyaw-=2*Math.PI;
     while(dyaw<-Math.PI)dyaw+=2*Math.PI;
-    const turn=1.8*dt;
+    const turn=3.0*dt;
     a.yaw+=Math.max(-turn,Math.min(turn,dyaw));
-    a.pitch+=Math.max(-turn,Math.min(turn,wantPitch-a.pitch))*0.85;
+    a.pitch+=Math.max(-turn,Math.min(turn,wantPitch-a.pitch))*0.9;
     // move forward
     const fwdX=Math.sin(a.yaw)*Math.cos(a.pitch);
     const fwdY=Math.sin(a.pitch);
@@ -670,11 +671,11 @@ function updateAllies(dt,t){
     if(a.pos.y>165)a.pos.y=165;
     const rr=Math.hypot(a.pos.x,a.pos.z);
     if(rr>WORLD+70){a.pos.x*=(WORLD+70)/rr;a.pos.z*=(WORLD+70)/rr;}
-    // fire at enemy
+    // fire at enemy — fast rate, wide range
     a.fireT-=dt;
     if(a.fireT<=0&&a.target&&a.target.hp>0){
       const td=a.pos.distanceTo(a.target.pos);
-      if(td<130){allyFire(a);a.fireT=1.0+Math.random()*0.8;}
+      if(td<180){allyFire(a);a.fireT=0.45+Math.random()*0.35;}
     }
     // animation
     a.flap+=dt*6;
@@ -751,6 +752,19 @@ function updateBolts(dt){
     const b=bolts[i];
     b.life-=dt;
     const a=_v1.copy(b.mesh.position);
+    // homing: friendly bolts steer toward their locked target (aim assist)
+    if(b.friendly&&b.tgt&&b.tgt.hp>0&&enemies.indexOf(b.tgt)>=0){
+      const tv=_v2.set(b.tgt.pos.x-a.x,b.tgt.pos.y-a.y,b.tgt.pos.z-a.z);
+      const tl=tv.length();
+      if(tl>0.001){
+        tv.multiplyScalar(1/tl);
+        const sp=b.vel.length();
+        const cur=_v3.copy(b.vel).multiplyScalar(1/sp);
+        const k=Math.min(1,(b.turn||10)*dt);
+        cur.lerp(tv,k).normalize();
+        b.vel.copy(cur).multiplyScalar(sp);
+      }
+    }
     b.mesh.position.addScaledVector(b.vel,dt);
     const c=b.mesh.position;
     if(b.friendly){
@@ -1396,7 +1410,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-13',
+  version:'dragonrider-14',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
