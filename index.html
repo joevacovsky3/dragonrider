@@ -197,13 +197,30 @@ sun.position.set(220,320,140);
 scene.add(sun);
 
 // ================= TERRAIN =================
+// mountain ranges — craggy gaussian peaks scattered across the map
+const PEAKS=[
+  {x:-330,z:-260,h:62,r:175},{x:-170,z:-380,h:46,r:120},{x:60,z:-430,h:52,r:140},
+  {x:350,z:240,h:58,r:165},{x:430,z:90,h:42,r:110},{x:250,z:-320,h:44,r:120},
+  {x:-430,z:310,h:50,r:150},{x:-90,z:420,h:40,r:115},{x:480,z:-180,h:46,r:125},
+  {x:-480,z:-60,h:44,r:120}
+];
 function terrainH(x,z){
-  return 4.5*Math.sin(x*0.018)*Math.cos(z*0.021)
-        +2.6*Math.sin(x*0.045+1.7)*Math.sin(z*0.038+2.3)
-        +1.4*Math.cos(x*0.09+0.4)*Math.cos(z*0.083);
+  let h=4.5*Math.sin(x*0.018)*Math.cos(z*0.021)
+       +2.6*Math.sin(x*0.045+1.7)*Math.sin(z*0.038+2.3)
+       +1.4*Math.cos(x*0.09+0.4)*Math.cos(z*0.083);
+  for(const p of PEAKS){
+    const dx=x-p.x,dz=z-p.z;
+    const d2=dx*dx+dz*dz;
+    const fall=Math.exp(-d2/(p.r*p.r));
+    if(fall>0.01){
+      const crag=1+0.3*Math.sin(x*0.045+1)*Math.cos(z*0.05)+0.16*Math.sin(x*0.11)*Math.sin(z*0.09);
+      h+=p.h*fall*Math.max(0.35,crag);
+    }
+  }
+  return h;
 }
 {
-  const geo=new THREE.PlaneGeometry(1500,1500,150,150);
+  const geo=new THREE.PlaneGeometry(1500,1500,210,210);
   geo.rotateX(-Math.PI/2);
   const pos=geo.attributes.position;
   const cols=[];
@@ -214,9 +231,10 @@ function terrainH(x,z){
     pos.setY(i,h);
     let c;
     if(h<0.8)c=cSand.clone();
-    else if(h<4.5)c=cSand.clone().lerp(cGrass,(h-0.8)/3.7);
-    else if(h<7.5)c=cGrass.clone().lerp(cRock,(h-4.5)/3);
-    else c=cRock.clone().lerp(cSnow,Math.min(1,(h-7.5)/3));
+    else if(h<5)c=cSand.clone().lerp(cGrass,(h-0.8)/4.2);
+    else if(h<14)c=cGrass.clone().lerp(cRock,(h-5)/9);
+    else if(h<34)c=cRock.clone();
+    else c=cRock.clone().lerp(cSnow,Math.min(1,(h-34)/20));
     const v=0.93+0.07*Math.sin(x*0.7)*Math.cos(z*0.9);
     c.multiplyScalar(v);
     cols.push(c.r,c.g,c.b);
@@ -226,25 +244,41 @@ function terrainH(x,z){
   const mesh=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}));
   scene.add(mesh);
 }
-// scatter: trees + rocks
+// scatter: trees + pines + bushes + rocks (height-aware vegetation)
 let _seed=42;
 const rnd=()=>{_seed=(_seed*16807)%2147483647;return _seed/2147483647;};
 {
   const trunkG=new THREE.CylinderGeometry(0.3,0.45,2.4,5);
   const leafG=new THREE.ConeGeometry(1.8,4.6,6);
+  const pineG=new THREE.ConeGeometry(1.4,7,6);
+  const bushG=new THREE.IcosahedronGeometry(1,0);
   const rockG=new THREE.DodecahedronGeometry(1,0);
   const trunkM=new THREE.MeshLambertMaterial({color:0x6b4a2f,flatShading:true});
   const leafM=new THREE.MeshLambertMaterial({color:0x2f5d2a,flatShading:true});
+  const pineM=new THREE.MeshLambertMaterial({color:0x1d4a2a,flatShading:true});
+  const bushM=new THREE.MeshLambertMaterial({color:0x3a6b34,flatShading:true});
   const rockM=new THREE.MeshLambertMaterial({color:0x8a8f96,flatShading:true});
-  for(let i=0;i<170;i++){
-    const x=(rnd()-0.5)*1350,z=(rnd()-0.5)*1350,h=terrainH(x,z);
-    if(h>0.8&&h<6&&rnd()<0.7){
+  for(let i=0;i<430;i++){
+    const x=(rnd()-0.5)*1400,z=(rnd()-0.5)*1400,h=terrainH(x,z);
+    const r=rnd();
+    if(h>=1&&h<8&&r<0.42){
+      // leafy tree in the lowlands
       const s=0.8+rnd()*1.5;
       const tr=new THREE.Mesh(trunkG,trunkM);tr.position.set(x,h+1.2*s,z);tr.scale.setScalar(s);scene.add(tr);
       const lf=new THREE.Mesh(leafG,leafM);lf.position.set(x,h+2.4*s+1.7*s,z);lf.scale.setScalar(s);scene.add(lf);
-    }else if(rnd()<0.35){
+    }else if(h>=3&&h<16&&r<0.62){
+      // pine on the foothills and lower slopes
+      const s=0.9+rnd()*1.7;
+      const tk=new THREE.Mesh(trunkG,trunkM);tk.position.set(x,h+0.9*s,z);tk.scale.set(s*0.7,s*0.8,s*0.7);scene.add(tk);
+      const pn=new THREE.Mesh(pineG,pineM);pn.position.set(x,h+3.1*s,z);pn.scale.setScalar(s);scene.add(pn);
+    }else if(h>=1&&h<9&&r<0.8){
+      // bush
+      const s=0.6+rnd()*1.1;
+      const b=new THREE.Mesh(bushG,bushM);b.position.set(x,h+s*0.6,z);b.scale.set(s,s*0.8,s);b.rotation.y=rnd()*3;scene.add(b);
+    }else if(r<0.93){
+      // rock — bigger the higher/rockier the ground
       const rk=new THREE.Mesh(rockG,rockM);rk.position.set(x,h+0.2,z);
-      rk.rotation.set(rnd()*3,rnd()*3,rnd()*3);rk.scale.setScalar(0.6+rnd()*2.2);scene.add(rk);
+      rk.rotation.set(rnd()*3,rnd()*3,rnd()*3);rk.scale.setScalar(0.6+rnd()*(h>12?3.2:2));scene.add(rk);
     }
   }
 }
@@ -276,6 +310,67 @@ for(const [rx,rz] of [[0,0],[270,-190],[-250,230]]){
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(12.3,12.3,26,24,1,true),new THREE.MeshBasicMaterial({color:0x59e6ff,transparent:true,opacity:0.1,side:THREE.DoubleSide,depthWrite:false}));
   beam.position.set(rx,h+14,rz);scene.add(beam);
   roosts.push({x:rx,z:rz,ring,beam});
+}
+
+// ---- terrain hazards: spires (collide), lava (burn), thorns (slow+sting) ----
+const hazards=[];
+{
+  // rock spires — jagged pillars in the mountains
+  for(let i=0;i<30;i++){
+    const x=(rnd()-0.5)*1300,z=(rnd()-0.5)*1300,h=terrainH(x,z);
+    if(h>11){
+      const sh=9+rnd()*17,sr=1.6+rnd()*2.2;
+      const m=new THREE.Mesh(new THREE.ConeGeometry(sr,sh,6),new THREE.MeshLambertMaterial({color:0x666a71,flatShading:true}));
+      m.position.set(x,h+sh/2-1.5,z);m.rotation.y=rnd()*3;scene.add(m);
+      hazards.push({type:'spire',x,z,r:sr+1.6,top:h+sh-1.5});
+    }
+  }
+  // lava pools — glowing, burning ground
+  for(const [lx,lz] of [[-360,140],[310,-360],[140,390],[-120,-150]]){
+    const lh=terrainH(lx,lz),lr=13+rnd()*8;
+    const geo=new THREE.CircleGeometry(lr,26);geo.rotateX(-Math.PI/2);
+    const m=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({color:0xff5a1f}));
+    m.position.set(lx,lh+0.4,lz);scene.add(m);
+    const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xff8a26,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false}));
+    gl.scale.setScalar(lr*2.4);gl.position.set(lx,lh+3,lz);scene.add(gl);
+    hazards.push({type:'lava',x:lx,z:lz,r:lr,y:lh});
+  }
+  // thorn brambles — slow you down and sting
+  for(let i=0;i<34;i++){
+    const x=(rnd()-0.5)*1300,z=(rnd()-0.5)*1300,h=terrainH(x,z);
+    if(h>=1&&h<8){
+      const s=1.1+rnd()*1.3;
+      const m=new THREE.Mesh(new THREE.IcosahedronGeometry(s,0),new THREE.MeshLambertMaterial({color:0x5a2a4a,flatShading:true}));
+      m.position.set(x,h+s*0.5,z);m.rotation.set(rnd()*3,rnd()*3,rnd()*3);scene.add(m);
+      hazards.push({type:'thorn',x,z,r:s+1.2,y:h});
+    }
+  }
+}
+function checkHazards(dt){
+  const p=player;
+  if(!p.alive||state!=='playing')return;
+  p.thornT=Math.max(0,(p.thornT||0)-dt);
+  for(const hz of hazards){
+    const dx=p.pos.x-hz.x,dz=p.pos.z-hz.z;
+    const d2=dx*dx+dz*dz;
+    if(hz.type==='spire'){
+      if(p.pos.y<hz.top&&d2<hz.r*hz.r){
+        const d=Math.sqrt(d2)||0.01;
+        p.pos.x=hz.x+dx/d*(hz.r+0.5);p.pos.z=hz.z+dz/d*(hz.r+0.5);
+        damagePlayer(14);
+      }
+    }else if(hz.type==='lava'){
+      if(p.pos.y<hz.y+7&&d2<hz.r*hz.r){
+        damagePlayer(12); // i-frames throttle this to ~17 dps; death handled inside
+        if(Math.random()<dt*6)shake(0.12);
+      }
+    }else if(hz.type==='thorn'){
+      if(p.pos.y<hz.y+4&&d2<hz.r*hz.r){
+        p.thornT=0.35;
+        damagePlayer(5);
+      }
+    }
+  }
 }
 
 // ================= DRAGON FACTORY (faces +z) =================
@@ -1230,9 +1325,15 @@ function syncDragonTransform(dt){
     g.rotation.set(-p.pitch,p.yaw,p.bank);
   }
   p.flap+=dt*(6+(p.speed>CFG.baseSpeed+4?4:0));
-  const fl=groundMode?0.18:(Math.sin(p.flap)*0.8+0.12); // fold wings while walking
-  playerDragon.wings[0].rotation.z=-fl;
-  playerDragon.wings[1].rotation.z=fl;
+  if(groundMode){
+    // fold wings: sweep them back along the body so they aren't spread out
+    playerDragon.wings[0].rotation.set(0,-1.75,0);
+    playerDragon.wings[1].rotation.set(0, 1.75,0);
+  }else{
+    const fl=Math.sin(p.flap)*0.8+0.12;
+    playerDragon.wings[0].rotation.set(0,0,-fl);
+    playerDragon.wings[1].rotation.set(0,0, fl);
+  }
   for(let j=0;j<playerDragon.tail.length;j++)playerDragon.tail[j].rotation.y=Math.sin(gameT*5-j*0.7)*0.15;
   const mg=playerDragon.mouthGlow.material;
   const firingNow=firing&&!p.overheat&&p.alive&&state==='playing';
@@ -1289,7 +1390,8 @@ function updatePlayer(dt){
     }
   }
   const boosting=(keys.ShiftLeft||keys.ShiftRight||boostOverride);
-  const target=boosting?CFG.boostSpeed:CFG.baseSpeed;
+  let target=boosting?CFG.boostSpeed:CFG.baseSpeed;
+  if(p.thornT>0)target*=0.55; // brambles slow you down
   p.speed+=(target-p.speed)*Math.min(1,2.5*dt);
   const prevY=p.pos.y;
   const fwd=forwardVec(_v1);
@@ -1342,12 +1444,13 @@ function updatePlayer(dt){
     if(p.regenT<=0){msg('REGENERATING ON THE ROOST',1);p.regenT=2;}
   }
   if(p.sinceHit>6&&p.hp<CFG.playerHp)p.hp=Math.min(CFG.playerHp,p.hp+2.5*dt);
+  checkHazards(dt);
   syncDragonTransform(dt);
 }
 function updateCamera(dt){
   const p=player;
-  const fwd=groundMode?_v1.set(Math.sin(p.yaw),0,Math.cos(p.yaw)):forwardVec(_v1);
-  const desired=_v2.copy(p.pos).addScaledVector(fwd,-15.5);
+  const posFwd=groundMode?_v1.set(Math.sin(p.yaw),0,Math.cos(p.yaw)):forwardVec(_v1);
+  const desired=_v2.copy(p.pos).addScaledVector(posFwd,-15.5);
   desired.y+=5;
   const gh=terrainH(desired.x,desired.z);
   if(desired.y<gh+2.5)desired.y=gh+2.5;
@@ -1360,7 +1463,9 @@ function updateCamera(dt){
     camera.position.y+=(Math.random()-0.5)*s;
     camera.position.z+=(Math.random()-0.5)*s;
   }
-  _v3.copy(p.pos).addScaledVector(fwd,10);
+  // look target follows the aim (pitch) so the player can aim up/down
+  const lc=Math.cos(p.pitch);
+  _v3.set(p.pos.x+Math.sin(p.yaw)*lc*10,p.pos.y+Math.sin(p.pitch)*10,p.pos.z+Math.cos(p.yaw)*lc*10);
   camera.lookAt(_v3);
   const boosting=(keys.ShiftLeft||keys.ShiftRight||boostOverride);
   const tf=boosting?80:70;
@@ -1558,7 +1663,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-20',
+  version:'dragonrider-22',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1584,6 +1689,10 @@ window.__game={
   clearAlliesNow:()=>clearAllies(),
   enemyColors:()=>enemies.map(e=>({body:e.dragon.mats[0].color.getHexString(),bolt:e.boltColor?e.boltColor.toString(16):null})),
   groundMode:()=>groundMode,
+  hazardCount:()=>hazards.length,
+  wingRot:()=>({l:+playerDragon.wings[0].rotation.y.toFixed(2),r:+playerDragon.wings[1].rotation.y.toFixed(2)}),
+  camDir:()=>{const d=new THREE.Vector3();camera.getWorldDirection(d);return {x:+d.x.toFixed(2),y:+d.y.toFixed(2),z:+d.z.toFixed(2)};},
+  terrainAt:(x,z)=>+terrainH(x,z).toFixed(2),
   setGround:(v)=>{groundMode=!!v;},
   burst:()=>infernoBurst(),
   ballColor:()=>pballs[0]?pballs[0].mesh.material.color.getHexString():null,
