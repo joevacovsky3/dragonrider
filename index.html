@@ -92,6 +92,7 @@ setTimeout(function(){
       <b>RMB or Q</b><span>fireball (heavy single hit)</span>
       <b>T</b><span>change dragon color</span>
       <b>E</b><span>inferno burst — 10 fireballs</span>
+      <b>G</b><span>ground mode — walk the earth</span>
       <b>GLOWING ROOSTS</b><span>fly low over them to heal</span>
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
     </div>
@@ -1212,6 +1213,7 @@ function startWave(n){
 
 // ================= PLAYER FLIGHT =================
 let prevYaw=player.yaw;
+let groundMode=false;
 function syncDragonTransform(dt){
   const p=player,g=playerDragon.group;
   let dyaw=p.yaw-prevYaw;prevYaw=p.yaw;
@@ -1222,9 +1224,13 @@ function syncDragonTransform(dt){
   }
   g.position.copy(p.pos);
   g.rotation.order='YXZ';
-  g.rotation.set(-p.pitch,p.yaw,p.bank);
+  if(groundMode){
+    g.rotation.set(0,p.yaw,0); // level body while walking
+  }else{
+    g.rotation.set(-p.pitch,p.yaw,p.bank);
+  }
   p.flap+=dt*(6+(p.speed>CFG.baseSpeed+4?4:0));
-  const fl=Math.sin(p.flap)*0.8+0.12;
+  const fl=groundMode?0.18:(Math.sin(p.flap)*0.8+0.12); // fold wings while walking
   playerDragon.wings[0].rotation.z=-fl;
   playerDragon.wings[1].rotation.z=fl;
   for(let j=0;j<playerDragon.tail.length;j++)playerDragon.tail[j].rotation.y=Math.sin(gameT*5-j*0.7)*0.15;
@@ -1287,10 +1293,16 @@ function updatePlayer(dt){
   p.speed+=(target-p.speed)*Math.min(1,2.5*dt);
   const prevY=p.pos.y;
   const fwd=forwardVec(_v1);
-  p.pos.addScaledVector(fwd,p.speed*dt);
-  if(keys.Space)p.pos.y+=CFG.climb*dt;
-  if(keys.KeyC||keys.ControlLeft)p.pos.y-=CFG.climb*dt;
-  if(p.pos.y>170){p.pos.y=170;if(p.pitch>0)p.pitch=0;}
+  if(groundMode){
+    // ground mount: walk horizontally along yaw, hugging the terrain
+    p.pos.x+=Math.sin(p.yaw)*p.speed*dt;
+    p.pos.z+=Math.cos(p.yaw)*p.speed*dt;
+  }else{
+    p.pos.addScaledVector(fwd,p.speed*dt);
+    if(keys.Space)p.pos.y+=CFG.climb*dt;
+    if(keys.KeyC||keys.ControlLeft)p.pos.y-=CFG.climb*dt;
+    if(p.pos.y>170){p.pos.y=170;if(p.pitch>0)p.pitch=0;}
+  }
   const rr=Math.hypot(p.pos.x,p.pos.z);
   if(rr>WORLD){
     p.pos.x*=WORLD/rr;p.pos.z*=WORLD/rr;
@@ -1298,7 +1310,9 @@ function updatePlayer(dt){
     if(p.edgeT<=0){msg('EDGE OF THE REALM — TURNING BACK',1.2);p.edgeT=2;}
   }
   const gh=terrainH(p.pos.x,p.pos.z);
-  if(p.pos.y<gh+1.4){
+  if(groundMode){
+    p.pos.y+=(gh+3.0-p.pos.y)*Math.min(1,8*dt);
+  }else if(p.pos.y<gh+1.4){
     const vy=(p.pos.y-prevY)/Math.max(dt,0.001);
     const dbg2=window.__dbg2=window.__dbg2||{crashes:0,healTicks:0,lastVy:0};
     dbg2.lastVy=+vy.toFixed(1);
@@ -1332,7 +1346,7 @@ function updatePlayer(dt){
 }
 function updateCamera(dt){
   const p=player;
-  const fwd=forwardVec(_v1);
+  const fwd=groundMode?_v1.set(Math.sin(p.yaw),0,Math.cos(p.yaw)):forwardVec(_v1);
   const desired=_v2.copy(p.pos).addScaledVector(fwd,-15.5);
   desired.y+=5;
   const gh=terrainH(desired.x,desired.z);
@@ -1398,6 +1412,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyQ')throwFireball();
   if(e.code==='KeyT')setColor(colorIdx+1);
   if(e.code==='KeyE')infernoBurst();
+  if(e.code==='KeyG'&&state==='playing'){groundMode=!groundMode;msg(groundMode?'GROUND MODE — WALKING THE EARTH':'FLIGHT MODE');}
   if(state==='menu'&&(e.code==='Enter'||e.code==='Space'))startGame();
   if(state==='over'&&e.code==='KeyR')resetGame();
 });
@@ -1481,7 +1496,7 @@ function resetGame(){
   for(let i=0;i<PMAX;i++)parts[i]=null;
   score=0;kills=0;wave=0;intermission=false;waveT=0;gameEnded=false;
   Object.assign(player,{hp:CFG.playerHp,fire:100,overheat:false,fireDelay:0,inv:0,alive:true,speed:CFG.baseSpeed,bank:0,crashed:false,sinceHit:99});
-  player.pos.set(0,48,150);player.yaw=Math.PI;player.pitch=0;
+  player.pos.set(0,48,150);player.yaw=Math.PI;player.pitch=0;groundMode=false;
   playerDragon.group.visible=true;
   deathEl.style.display='none';
   hudEl.style.display='block';
@@ -1543,7 +1558,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-19',
+  version:'dragonrider-20',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1568,6 +1583,8 @@ window.__game={
   fallenCount:()=>fallenAllies.length,
   clearAlliesNow:()=>clearAllies(),
   enemyColors:()=>enemies.map(e=>({body:e.dragon.mats[0].color.getHexString(),bolt:e.boltColor?e.boltColor.toString(16):null})),
+  groundMode:()=>groundMode,
+  setGround:(v)=>{groundMode=!!v;},
   burst:()=>infernoBurst(),
   ballColor:()=>pballs[0]?pballs[0].mesh.material.color.getHexString():null,
   burstColors:()=>pballs.slice(0,3).map(b=>b.mesh.material.color.getHexString()),
