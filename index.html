@@ -31,6 +31,9 @@ canvas{display:block}
 #bossFill{background:linear-gradient(90deg,#9a1408,#ffb020)}
 #menu,#pause,#death{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(4,8,18,.74);pointer-events:auto}
 #pause,#death{display:none}
+#menu{overflow-y:auto;justify-content:flex-start}
+#menu>*:first-child{margin-top:auto}
+#menu>*:last-child{margin-bottom:auto}
 h1{font-size:58px;letter-spacing:12px;background:linear-gradient(180deg,#ffe9a8,#ff8a3c);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:4px;text-align:center}
 #death h1{background:linear-gradient(180deg,#ff9a8a,#c22020);-webkit-background-clip:text;background-clip:text}
 .sub{color:#9fc3e8;letter-spacing:5px;margin-bottom:28px;font-size:13px}
@@ -104,11 +107,17 @@ setTimeout(function(){
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
     </div>
     <div style="margin-top:6px;font-size:11px;color:#888">NAME YOUR DRAGONS</div>
-    <div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap">
+    <div id="nameRow" style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;justify-content:center">
       <input id="nameYou" maxlength="12" placeholder="Your dragon" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
-      <input id="nameAlly0" maxlength="12" placeholder="Ally 1" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
-      <input id="nameAlly1" maxlength="12" placeholder="Ally 2" style="width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px">
     </div>
+    <div style="margin-top:10px;font-size:11px;color:#888">ALLY SQUAD</div>
+    <div style="display:flex;gap:12px;align-items:center;justify-content:center;margin-top:4px">
+      <button id="allyMinus" style="padding:3px 15px;font-size:17px;letter-spacing:0;line-height:1">&minus;</button>
+      <span id="allyCountText" style="color:#fff;font-size:18px;font-weight:700;min-width:22px;text-align:center">2</span>
+      <button id="allyPlus" style="padding:3px 15px;font-size:17px;letter-spacing:0;line-height:1">+</button>
+    </div>
+    <div style="margin-top:10px;font-size:11px;color:#888">ALLY ABILITIES</div>
+    <div id="abilityRow" style="display:flex;gap:6px;justify-content:center;margin-top:4px;flex-wrap:wrap"></div>
     <div class="colors" id="colorRow"></div>
     <div style="margin-top:6px;font-size:11px;color:#888">ALLY COLOR</div>
     <div class="colors" id="allyColorRow"></div>
@@ -743,37 +752,24 @@ buildPlayerDragon();
   syncSwatches();
 }
 // Dragon names
-let dragonNames={you:'',ally0:'',ally1:''};
+let dragonNames={you:'',ally0:'',ally1:'',ally2:'',ally3:''};
 function loadDragonNames(){
   try{
     const s=localStorage.getItem('dr-names');
-    if(s){const p=JSON.parse(s);if(p&&typeof p==='object')dragonNames={you:p.you||'',ally0:p.ally0||'',ally1:p.ally1||''};}
+    if(s){const p=JSON.parse(s);if(p&&typeof p==='object')dragonNames={you:p.you||'',ally0:p.ally0||'',ally1:p.ally1||'',ally2:p.ally2||'',ally3:p.ally3||''};}
   }catch(e){}
 }
 function saveDragonNames(){
   try{localStorage.setItem('dr-names',JSON.stringify(dragonNames));}catch(e){}
 }
 loadDragonNames();
-window.addEventListener('DOMContentLoaded',()=>{
-  const nYou=document.getElementById('nameYou'),nA0=document.getElementById('nameAlly0'),nA1=document.getElementById('nameAlly1');
-  if(nYou)nYou.value=dragonNames.you;
-  if(nA0)nA0.value=dragonNames.ally0;
-  if(nA1)nA1.value=dragonNames.ally1;
-  const save=()=>{
-    dragonNames.you=(nYou?.value||'').trim().slice(0,12);
-    dragonNames.ally0=(nA0?.value||'').trim().slice(0,12);
-    dragonNames.ally1=(nA1?.value||'').trim().slice(0,12);
-    saveDragonNames();
-  };
-  [nYou,nA0,nA1].forEach(el=>{if(el)el.addEventListener('input',save);});
-});
 
 // Ally color selection: -1 = auto (derive from player), 0-10 = specific scheme
-let allyColorIdx=[-1,-1];
+let allyColorIdx=[-1,-1,-1,-1];
 function loadAllyColors(){
   try{
     const s=localStorage.getItem('dr-ally-colors');
-    if(s){const p=JSON.parse(s);if(Array.isArray(p)&&p.length===2)allyColorIdx=p;}
+    if(s){const p=JSON.parse(s);if(Array.isArray(p)){const nv=[-1,-1,-1,-1];for(let i=0;i<Math.min(4,p.length);i++)nv[i]=p[i];allyColorIdx=nv;}}
   }catch(e){}
 }
 function saveAllyColors(){
@@ -790,7 +786,7 @@ function syncAllySwatches(){
   });
 }
 function reskinAllies(){
-  if(state==='playing'){clearAllies();spawnAlly(0);spawnAlly(1);}
+  if(state==='playing'){clearAllies();for(let i=0;i<allyCount;i++)spawnAlly(i);}
 }
 // ally color picker
 {
@@ -801,18 +797,66 @@ function reskinAllies(){
   auto.title='Auto (follow your color)';
   auto.style.cssText='background:linear-gradient(135deg,#888,#333);position:relative';
   auto.innerHTML='<span style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:10px;color:#fff;font-weight:bold">A</span>';
-  auto.addEventListener('click',()=>{allyColorIdx=[-1,-1];saveAllyColors();syncAllySwatches();reskinAllies();});
+  auto.addEventListener('click',()=>{allyColorIdx=[-1,-1,-1,-1];saveAllyColors();syncAllySwatches();reskinAllies();});
   row.appendChild(auto);
   COLOR_SCHEMES.forEach((c,i)=>{
     const d=document.createElement('div');
     d.className='swatch';
     d.title=c.name;
     d.style.background='#'+c.body.toString(16).padStart(6,'0');
-    d.addEventListener('click',()=>{allyColorIdx=[i,i];saveAllyColors();syncAllySwatches();reskinAllies();});
+    d.addEventListener('click',()=>{allyColorIdx=[i,i,i,i];saveAllyColors();syncAllySwatches();reskinAllies();});
     row.appendChild(d);
   });
   syncAllySwatches();
 }
+// ===== ally squad size + abilities =====
+const ALLY_SLOTS=[{x:-14,y:3,z:-6},{x:14,y:3,z:-6},{x:-27,y:6,z:-18},{x:27,y:6,z:-18}];
+let allyCount=2;
+let allyAbilities={fire:true,bolt:false,frost:false,breath:false};
+(function loadAllyPrefs(){
+  try{const s=localStorage.getItem('dr-ally-count');if(s!==null){const n=parseInt(s,10);if(n>=0&&n<=4)allyCount=n;}}catch(e){}
+  try{const s=localStorage.getItem('dr-ally-abilities');if(s){const p=JSON.parse(s);if(p&&typeof p==='object')allyAbilities={fire:!!p.fire,bolt:!!p.bolt,frost:!!p.frost,breath:!!p.breath};}}catch(e){}
+})();
+function saveAllyPrefs(){
+  try{localStorage.setItem('dr-ally-count',String(allyCount));}catch(e){}
+  try{localStorage.setItem('dr-ally-abilities',JSON.stringify(allyAbilities));}catch(e){}
+}
+function syncAllyCountText(){const el=document.getElementById('allyCountText');if(el)el.textContent=allyCount;}
+function buildAllyNameInputs(){
+  const row=document.getElementById('nameRow');if(!row)return;
+  [...row.querySelectorAll('input[data-ally]')].forEach(el=>el.remove());
+  for(let i=0;i<allyCount;i++){
+    const inp=document.createElement('input');
+    inp.maxLength=12;inp.dataset.ally=String(i);inp.placeholder='Ally '+(i+1);
+    inp.style.cssText='width:110px;padding:4px 6px;border-radius:6px;border:1px solid #444;background:#1a1a2e;color:#fff;font-size:12px';
+    inp.value=dragonNames['ally'+i]||'';
+    inp.addEventListener('input',()=>{dragonNames['ally'+i]=(inp.value||'').trim().slice(0,12);saveDragonNames();});
+    row.appendChild(inp);
+  }
+}
+function buildAbilityToggles(){
+  const row=document.getElementById('abilityRow');if(!row)return;
+  row.innerHTML='';
+  for(const [key,label] of [['fire','FIRE'],['bolt','LIGHTNING'],['frost','ICE'],['breath','BREATH']]){
+    const on=!!allyAbilities[key];
+    const chip=document.createElement('div');
+    chip.textContent=label;
+    chip.style.cssText='padding:6px 12px;border-radius:14px;cursor:pointer;font-size:11px;letter-spacing:1px;pointer-events:auto;user-select:none;border:1px solid '+(on?'#ffd76a':'#444')+';background:'+(on?'rgba(255,215,106,.18)':'rgba(255,255,255,.04)')+';color:'+(on?'#ffd76a':'#777');
+    chip.addEventListener('click',()=>{allyAbilities[key]=!allyAbilities[key];saveAllyPrefs();buildAbilityToggles();});
+    row.appendChild(chip);
+  }
+}
+function initAllyMenu(){
+  const nYou=document.getElementById('nameYou');
+  if(nYou){nYou.value=dragonNames.you;nYou.addEventListener('input',()=>{dragonNames.you=(nYou.value||'').trim().slice(0,12);saveDragonNames();});}
+  syncAllyCountText();
+  buildAllyNameInputs();
+  buildAbilityToggles();
+  const mn=document.getElementById('allyMinus'),pl=document.getElementById('allyPlus');
+  if(mn)mn.addEventListener('click',()=>{if(allyCount>0){allyCount--;saveAllyPrefs();syncAllyCountText();buildAllyNameInputs();reskinAllies();}});
+  if(pl)pl.addEventListener('click',()=>{if(allyCount<4){allyCount++;saveAllyPrefs();syncAllyCountText();buildAllyNameInputs();reskinAllies();}});
+}
+initAllyMenu();
 function forwardVec(out){
   const p=player,y=Math.cos(p.pitch);
   return out.set(Math.sin(p.yaw)*y,Math.sin(p.pitch),Math.cos(p.yaw)*y);
@@ -904,23 +948,26 @@ function updateParticles(dt){
 // ================= DRAGON ALLIES =================
 const allies=[];
 function spawnAlly(i){
-  const ci=allyColorIdx[i]>=0?allyColorIdx[i]:(colorIdx+1+i)%COLOR_SCHEMES.length;
+  const slot=i%4;
+  const S=ALLY_SLOTS[slot];
+  const cc=allyColorIdx[slot];
+  const ci=(cc!==undefined&&cc>=0)?cc:(colorIdx+1+i)%COLOR_SCHEMES.length;
   const c=COLOR_SCHEMES[ci];
   const d=buildDragon(1.0,c.body,c.wing,c.glow);
-  const side=i===0?-1:1;
-  const x=player.pos.x+side*14,y=player.pos.y+3,z=player.pos.z-6;
+  const side=S.x<0?-1:1;
+  const x=player.pos.x+S.x,y=player.pos.y+S.y,z=player.pos.z+S.z;
   d.group.position.set(x,y,z);
   scene.add(d.group);
-  const a={side,c,dragon:d,pos:d.group.position,yaw:player.yaw,pitch:0,speed:34,
-    hp:500,maxHp:500,fireT:1+Math.random()*1.5,flap:Math.random()*6,hitFlash:0,alive:true,
-    orbit:i===0?-1:1,retargetT:0,target:null};
+  const a={slot,side,c,dragon:d,pos:d.group.position,yaw:player.yaw,pitch:0,speed:34,
+    hp:500,maxHp:500,fireT:1+Math.random()*1.5,boltT:1.5+Math.random(),frostT:2+Math.random(),breathT:0,
+    flap:Math.random()*6,hitFlash:0,alive:true,orbit:side,retargetT:0,target:null};
   allies.push(a);
   return a;
 }
 const fallenAllies=[]; // allies that died; respawn at next wave
 function killAlly(a){
   a.alive=false;
-  fallenAllies.push(a.side===-1?0:1); // remember which slot died
+  fallenAllies.push(a.slot); // remember which slot died
   burst(a.pos.x,a.pos.y,a.pos.z,50,0xffb04d,22);
   burst(a.pos.x,a.pos.y,a.pos.z,24,0x777777,12);
   sfx('boom');
@@ -941,6 +988,57 @@ function allyFire(a){
   bolts.push({mesh:m,vel:dir.multiplyScalar(75),dmg:30,life:5,friendly:true,from:'ally',tgt:a.target,turn:14});
   sfx('shoot');
 }
+function allyMouth(a){return a.dragon.group.localToWorld(new THREE.Vector3(0,0.78,4.6));}
+function allyZap(a){
+  if(!a.target||a.target.hp<=0)return;
+  const mp=allyMouth(a),t=a.target;
+  lightningArc(mp,t.pos,0xdff2ff);
+  burst(mp.x,mp.y,mp.z,10,0xcfeaff,14);
+  t.hp-=45;t.hitFlash=0.2;
+  burst(t.pos.x,t.pos.y,t.pos.z,16,0xbfe4ff,16);
+  let chained=0;const hitSet=new Set([t]);
+  for(const e of enemies){
+    if(chained>=1)break;
+    if(e.hp<=0||hitSet.has(e))continue;
+    if(e.pos.distanceTo(t.pos)<70){
+      lightningArc(t.pos,e.pos,0x9fd4ff);
+      e.hp-=25;e.hitFlash=0.2;hitSet.add(e);chained++;
+      burst(e.pos.x,e.pos.y,e.pos.z,10,0x9fd4ff,12);
+    }
+  }
+  sfx('zap');
+}
+function allyShards(a){
+  if(!a.target||a.target.hp<=0)return;
+  const mp=allyMouth(a);
+  const dir=new THREE.Vector3().subVectors(a.target.pos,mp).normalize();
+  const zaxis=new THREE.Vector3(0,0,1),upv=new THREE.Vector3(0,1,0);
+  for(let i=0;i<3;i++){
+    const spread=(i-1)*0.13;
+    const d2=dir.clone().applyAxisAngle(upv,spread);
+    const m=new THREE.Mesh(new THREE.OctahedronGeometry(0.75,0),new THREE.MeshBasicMaterial({color:0xcfeeff}));
+    m.scale.set(0.55,0.55,1.9);
+    m.position.copy(mp);
+    m.quaternion.setFromUnitVectors(zaxis,d2);
+    const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x9fd8ff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+    glow.scale.setScalar(3.6);m.add(glow);
+    scene.add(m);
+    iceShards.push({mesh:m,vel:d2.clone().multiplyScalar(95),life:2.2,dmg:22});
+  }
+  sfx('ice');
+}
+function allyBreath(a){
+  if(!a.target||a.target.hp<=0)return;
+  const mp=allyMouth(a);
+  a.target.hp-=20;a.target.hitFlash=0.15;
+  const dir=new THREE.Vector3().subVectors(a.target.pos,mp).normalize();
+  for(let i=1;i<=4;i++){
+    const p=mp.clone().addScaledVector(dir,i*9);
+    burst(p.x,p.y,p.z,4,0xff8a26,10);
+  }
+  burst(a.target.pos.x,a.target.pos.y,a.target.pos.z,12,0xffb04d,14);
+  sfx('shoot');
+}
 function updateAllies(dt,t){
   for(let i=allies.length-1;i>=0;i--){
     const a=allies[i];
@@ -955,8 +1053,9 @@ function updateAllies(dt,t){
     if(a.target&&a.target.hp>0){
       dx=a.target.pos.x-a.pos.x;dy=a.target.pos.y-a.pos.y;dz=a.target.pos.z-a.pos.z;
     }else{
-      // formation: stay near player
-      dx=player.pos.x+a.side*14-a.pos.x;dy=player.pos.y+3-a.pos.y;dz=player.pos.z-6-a.pos.z;
+      // formation: hold your slot near the player
+      const S=ALLY_SLOTS[a.slot]||ALLY_SLOTS[0];
+      dx=player.pos.x+S.x-a.pos.x;dy=player.pos.y+S.y-a.pos.y;dz=player.pos.z+S.z-a.pos.z;
     }
     const len=Math.sqrt(dx*dx+dy*dy+dz*dz);
     if(len>0.001){dx/=len;dy/=len;dz/=len;}
@@ -983,17 +1082,21 @@ function updateAllies(dt,t){
     if(a.pos.y>165)a.pos.y=165;
     const rr=Math.hypot(a.pos.x,a.pos.z);
     if(rr>WORLD+70){a.pos.x*=(WORLD+70)/rr;a.pos.z*=(WORLD+70)/rr;}
-    // fire at enemy — fast rate, wide range
-    a.fireT-=dt;
-    if(a.fireT<=0&&a.target&&a.target.hp>0){
+    // abilities — each enabled attack fires on its own cooldown when a target is in range
+    a.fireT-=dt;a.boltT-=dt;a.frostT-=dt;a.breathT-=dt;
+    if(a.target&&a.target.hp>0){
       const td=a.pos.distanceTo(a.target.pos);
-      if(td<180){allyFire(a);a.fireT=0.45+Math.random()*0.35;}
+      if(allyAbilities.fire&&a.fireT<=0&&td<180){allyFire(a);a.fireT=0.45+Math.random()*0.35;}
+      if(allyAbilities.bolt&&a.boltT<=0&&td<230){allyZap(a);a.boltT=1.5+Math.random()*0.6;}
+      if(allyAbilities.frost&&a.frostT<=0&&td<170){allyShards(a);a.frostT=1.2+Math.random()*0.5;}
+      if(allyAbilities.breath&&a.breathT<=0&&td<52){allyBreath(a);a.breathT=0.4;}
     }
     // animation
     a.flap+=dt*6;
     const fl=Math.sin(a.flap)*0.78+0.12;
     a.dragon.wings[0].rotation.z=-fl;
     a.dragon.wings[1].rotation.z=fl;
+    if(a.dragon.wingOuters){const bA=Math.sin(a.flap-0.9)*0.45;a.dragon.wingOuters[0].rotation.z=bA;a.dragon.wingOuters[1].rotation.z=bA;}
     for(let j=0;j<a.dragon.tail.length;j++)a.dragon.tail[j].rotation.y=Math.sin(t*4.5-j*0.7)*0.14;
     a.dragon.group.rotation.order='YXZ';
     a.dragon.group.rotation.set(-a.pitch,a.yaw,0);
@@ -1544,10 +1647,10 @@ function startWave(n){
   wave=n;
   banner('WAVE '+n);
   sfx('wave');
-  // respawn any allies that fell in previous waves
+  // respawn any allies that fell in previous waves (up to the current squad size)
   while(fallenAllies.length){
     const slot=fallenAllies.pop();
-    if(!allies.some(a=>(a.side===-1?0:1)===slot)){spawnAlly(slot);}
+    if(slot<allyCount&&!allies.some(a=>a.slot===slot)){spawnAlly(slot);}
   }
   const count=Math.min(10,2+Math.floor(n*1.1));
   for(let i=0;i<count;i++){
@@ -1853,7 +1956,7 @@ function startGame(){
   clearAllies();
   fallenAllies.length=0;
   startWave(1);
-  spawnAlly(0);spawnAlly(1);
+  for(let i=0;i<allyCount;i++)spawnAlly(i);
   updateHudNames();
   try{canvas.requestPointerLock();}catch(err){}
 }
@@ -1861,9 +1964,12 @@ function updateHudNames(){
   const el=document.getElementById('hudNames');
   if(!el)return;
   const you=dragonNames.you||'YOU';
-  const a0=dragonNames.ally0||'ALLY 1';
-  const a1=dragonNames.ally1||'ALLY 2';
-  el.innerHTML='<b>'+you+'</b><br><span style="color:#8cf">'+a0+'</span><br><span style="color:#8f8">'+a1+'</span>';
+  const cols=['#8cf','#8f8','#fc8','#f8c'];
+  let html='<b>'+you+'</b>';
+  for(let i=0;i<allyCount;i++){
+    html+='<br><span style="color:'+cols[i%4]+'">'+(dragonNames['ally'+i]||('ALLY '+(i+1)))+'</span>';
+  }
+  el.innerHTML=html;
   el.style.display='block';
 }
 function showDeath(){
@@ -1892,7 +1998,7 @@ function resetGame(){
   hudEl.style.display='block';
   state='playing';
   startWave(1);
-  spawnAlly(0);spawnAlly(1);
+  for(let i=0;i<allyCount;i++)spawnAlly(i);
   try{canvas.requestPointerLock();}catch(err){}
 }
 $('startBtn').addEventListener('click',startGame);
@@ -1950,7 +2056,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-39',
+  version:'dragonrider-40',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1969,6 +2075,8 @@ window.__game={
   jaw:()=>+playerDragon.jawPivot.rotation.x.toFixed(2),
   breath:()=>{const s=COLOR_SCHEMES[colorIdx];return{name:s.name,smoke:!!s.smoke,breath:s.breath};},
   allyCount:()=>allies.length,
+  allySquad:()=>allyCount,
+  allyAbil:()=>({fire:allyAbilities.fire,bolt:allyAbilities.bolt,frost:allyAbilities.frost,breath:allyAbilities.breath}),
   allyInfo:()=>allies.map(a=>({hp:+a.hp.toFixed(0),x:+a.pos.x.toFixed(0),y:+a.pos.y.toFixed(0),z:+a.pos.z.toFixed(0),yaw:+a.yaw.toFixed(2),pitch:+a.pitch.toFixed(2),target:a.target?a.target.kind:null,tgtDist:a.target?+a.pos.distanceTo(a.target.pos).toFixed(0):null})),
   allyFire:()=>{if(allies[0])allyFire(allies[0]);},
   testKillAlly:()=>{if(allies[0])killAlly(allies[0]);},
