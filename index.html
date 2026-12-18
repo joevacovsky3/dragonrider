@@ -1595,8 +1595,10 @@ function syncDragonTransform(dt){
   // so each wing whips like a living membrane instead of swinging as one rigid panel
   if(playerDragon.wingOuters){
     const bend=Math.sin(p.flap-0.9)*(groundMode?0.12:0.5);
-    playerDragon.wingOuters[0].rotation.z=-bend;
-    playerDragon.wingOuters[1].rotation.z= bend;
+    // both outer segments use the SAME angle — the left wing's mirror scale already reverses
+    // its direction, so equal angles make the two wings beat in perfect sync
+    playerDragon.wingOuters[0].rotation.z=bend;
+    playerDragon.wingOuters[1].rotation.z=bend;
   }
   // legs: on the ground they extend, thicken and stride; in flight they tuck — all lerped so pressing G never pops
   if(playerDragon.legs){
@@ -1948,7 +1950,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-38',
+  version:'dragonrider-39',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -1975,7 +1977,7 @@ window.__game={
   enemyColors:()=>enemies.map(e=>({body:e.dragon.mats[0].color.getHexString(),bolt:e.boltColor?e.boltColor.toString(16):null})),
   groundMode:()=>groundMode,
   legInfo:()=>playerDragon.legs?{lrx:+playerDragon.legs[0].rotation.x.toFixed(2),lsy:+playerDragon.legs[0].scale.y.toFixed(2),lsx:+playerDragon.legs[0].scale.x.toFixed(2)}:null,
-  wingFlex:()=>playerDragon.wingOuters?+playerDragon.wingOuters[1].rotation.z.toFixed(3):null,
+  wingFlex:()=>playerDragon.wingOuters?[+playerDragon.wingOuters[0].rotation.z.toFixed(3),+playerDragon.wingOuters[1].rotation.z.toFixed(3)]:null,
   hazardCount:()=>hazards.length,
   wingRot:()=>({l:+playerDragon.wings[0].rotation.y.toFixed(2),r:+playerDragon.wings[1].rotation.y.toFixed(2)}),
   camDir:()=>{const d=new THREE.Vector3();camera.getWorldDirection(d);return {x:+d.x.toFixed(2),y:+d.y.toFixed(2),z:+d.z.toFixed(2)};},
