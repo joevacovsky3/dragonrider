@@ -103,6 +103,7 @@ setTimeout(function(){
       <b>V</b><span>sprite form — small & fast dragon</span>
       <b>B</b><span>change breed — 6 dragon types</span>
       <b>G</b><span>ground mode — walk the earth</span>
+      <b>M</b><span>sound on / off</span>
       <b>GLOWING ROOSTS</b><span>fly low over them to heal</span>
       <b>GOAL</b><span>slay every wave &mdash; a boss wakes every 5th</span>
     </div>
@@ -147,6 +148,9 @@ const KINDNAME={storm:'STORMWING',ember:'EMBERFANG',boss:'ANCIENT WYRM',sprite:'
 
 // ================= AUDIO (synth, no assets) =================
 let AC=null,noiseBuf=null,fireSrc=null,fireGain=null;
+let muted=true;
+try{if(localStorage.getItem('dr-muted')==='0')muted=false;}catch(e){}
+function saveMuted(){try{localStorage.setItem('dr-muted',muted?'1':'0');}catch(e){}}
 function initAudio(){
   if(AC)return;
   try{
@@ -154,10 +158,11 @@ function initAudio(){
     noiseBuf=AC.createBuffer(1,AC.sampleRate,AC.sampleRate);
     const d=noiseBuf.getChannelData(0);
     for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    if(muted){try{AC.suspend();}catch(e){}}
   }catch(e){AC=null;}
 }
 function sfx(type){
-  if(!AC)return;
+  if(!AC||muted)return;
   const t=AC.currentTime;
   if(type==='shoot'){
     const o=AC.createOscillator(),g=AC.createGain();
@@ -1906,6 +1911,7 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyI')fireIceShards();
   if(e.code==='KeyV')toggleSpriteForm();
   if(e.code==='KeyB')cycleBreed();
+  if(e.code==='KeyM'){muted=!muted;saveMuted();if(AC){try{muted?AC.suspend():AC.resume();}catch(e2){}}msg(muted?'SOUND OFF':'SOUND ON');}
   if(state==='menu'&&(e.code==='Enter'||e.code==='Space'))startGame();
   if(state==='over'&&e.code==='KeyR')resetGame();
 });
@@ -2056,7 +2062,7 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-40',
+  version:'dragonrider-41',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
@@ -2075,6 +2081,7 @@ window.__game={
   jaw:()=>+playerDragon.jawPivot.rotation.x.toFixed(2),
   breath:()=>{const s=COLOR_SCHEMES[colorIdx];return{name:s.name,smoke:!!s.smoke,breath:s.breath};},
   allyCount:()=>allies.length,
+  audio:()=>({muted:muted,ac:AC?AC.state:'none'}),
   allySquad:()=>allyCount,
   allyAbil:()=>({fire:allyAbilities.fire,bolt:allyAbilities.bolt,frost:allyAbilities.frost,breath:allyAbilities.breath}),
   allyInfo:()=>allies.map(a=>({hp:+a.hp.toFixed(0),x:+a.pos.x.toFixed(0),y:+a.pos.y.toFixed(0),z:+a.pos.z.toFixed(0),yaw:+a.yaw.toFixed(2),pitch:+a.pitch.toFixed(2),target:a.target?a.target.kind:null,tgtDist:a.target?+a.pos.distanceTo(a.target.pos).toFixed(0):null})),
