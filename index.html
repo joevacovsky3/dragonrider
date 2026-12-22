@@ -1125,6 +1125,10 @@ const enemies=[];
 const bolts=[];
 function spawnEnemy(kind,x,y,z){
   const K=KINDS[kind]||KINDS.storm;
+  // wave power: every round enemies get BIGGER and hit HARDER (HP already scales via K.hp(wave)); growth caps at wave 21
+  const wp=Math.min(Math.max(wave-1,0),20);
+  const sizeMul=1+wp*0.05;
+  const dmgMul=1+wp*0.07;
   // any enemy dragon can be any color — pick one at random from the full palette
   const c=COLOR_SCHEMES[Math.floor(Math.random()*COLOR_SCHEMES.length)];
   // breed: boss=Brutewyrm (imposing), sprite=Dartwing (small/fast), else random for variety
@@ -1132,11 +1136,11 @@ function spawnEnemy(kind,x,y,z){
   if(kind==='boss')breed=BREED_DEFS[4];
   else if(kind==='sprite')breed=BREED_DEFS[2];
   else breed=BREED_DEFS[Math.floor(Math.random()*BREED_DEFS.length)];
-  const d=buildDragon(K.scale,c.body,c.wing,c.glow,breed);
+  const d=buildDragon(K.scale*sizeMul,c.body,c.wing,c.glow,breed);
   d.group.position.set(x,y,z);
   scene.add(d.group);
   const hp=Math.round(K.hp(wave)*breed.hp);
-  const e={kind,breedName:breed.name,size:K.scale,hp,maxHp:hp,dmg:Math.round(K.dmg*breed.dmg),interval:K.interval,score:K.score,boltColor:c.glow,
+  const e={kind,breedName:breed.name,size:K.scale*sizeMul,hp,maxHp:hp,dmg:Math.round(K.dmg*breed.dmg*dmgMul),interval:K.interval,score:K.score,boltColor:c.glow,
     pos:d.group.position,yaw:Math.atan2(player.pos.x-x,player.pos.z-z),pitch:0,
     speed:K.speed*(0.9+Math.random()*0.2)*breed.speed,state:'chase',cooldown:1.2+Math.random(),fireT:1.2+Math.random()*1.8,
     flap:Math.random()*6,hitFlash:0,hitCd:0,ramT:0,orbit:Math.random()<0.5?-1:1,dragon:d};
@@ -2062,14 +2066,15 @@ animate();
 
 // ================= TEST HOOKS =================
 window.__game={
-  version:'dragonrider-41',
+  version:'dragonrider-42',
   start:()=>startGame(),
   retry:()=>resetGame(),
   state:()=>JSON.stringify({state,score,wave,kills,enemies:enemies.length,bolts:bolts.length,pballs:pballs.length,burstCd:+burstCd.toFixed(1),hp:player.hp,fire:Math.round(player.fire),overheat:player.overheat,alive:player.alive,ended:gameEnded,intermission,frame:frameCount,dbg:window.__dbg||null,hits:(window.__hits||[]).slice(-15)}),
   player:()=>({x:+player.pos.x.toFixed(2),y:+player.pos.y.toFixed(2),z:+player.pos.z.toFixed(2),yaw:+player.yaw.toFixed(3),pitch:+player.pitch.toFixed(3),hp:player.hp,speed:+player.speed.toFixed(1),alive:player.alive,dbg2:window.__dbg2||null}),
-  enemies:()=>enemies.map((e,i)=>({i,kind:e.kind,breed:e.breedName,hp:+e.hp.toFixed(1),maxHp:e.maxHp,speed:Math.round(e.speed),x:+e.pos.x.toFixed(1),y:+e.pos.y.toFixed(1),z:+e.pos.z.toFixed(1),state:e.state,dist:+player.pos.distanceTo(e.pos).toFixed(1)})),
+  enemies:()=>enemies.map((e,i)=>({i,kind:e.kind,breed:e.breedName,hp:+e.hp.toFixed(1),maxHp:e.maxHp,size:+e.size.toFixed(2),dmg:e.dmg,speed:Math.round(e.speed),x:+e.pos.x.toFixed(1),y:+e.pos.y.toFixed(1),z:+e.pos.z.toFixed(1),state:e.state,dist:+player.pos.distanceTo(e.pos).toFixed(1)})),
   spawn:(kind,x,y,z)=>{spawnEnemy(kind||'storm',x===undefined?player.pos.x:x,y===undefined?60:y,z===undefined?player.pos.z-80:z);return enemies.length-1;},
   clearEnemies:()=>{for(const e of enemies)scene.remove(e.dragon.group);enemies.length=0;},
+  setWave:(n)=>{if(state==='playing'){intermission=false;startWave(n);}},
   setHp:v=>{player.hp=THREE.MathUtils.clamp(v,0,CFG.playerHp);},
   setFire:v=>{player.fire=THREE.MathUtils.clamp(v,0,100);if(player.fire>=35)player.overheat=false;},
   hurt:v=>damagePlayer(v),
